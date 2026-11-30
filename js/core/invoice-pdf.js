@@ -39,6 +39,43 @@ function invoiceSheetLines(el) {
     }).filter(Boolean);
 }
 
+/** Keep intentional line breaks in notes (ORDER UPDATED logs, lists, etc.). */
+function invoiceSheetNotes(el) {
+    if (!el) return '';
+    // Prefer textContent so \n from notesEl.textContent = raw is preserved
+    // even if white-space CSS is missing. Fall back to innerText for rare HTML notes.
+    let raw = String(el.textContent || '');
+    if (!/\n/.test(raw) && el.innerText != null) {
+        const styled = String(el.innerText || '');
+        if (/\n/.test(styled)) raw = styled;
+    }
+    const cleaned = raw
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    if (!cleaned || cleaned === '—') return '';
+    return cleaned;
+}
+
+/** Wrap notes for PDF while preserving blank lines and list structure. */
+function wrapInvoiceNotesForPdf(doc, notesText, maxWidth) {
+    const source = String(notesText || '').trim() || '—';
+    const paragraphs = source.split('\n');
+    const out = [];
+    paragraphs.forEach(function (para) {
+        const line = String(para).replace(/[ \t]+/g, ' ').trimEnd();
+        if (!line.trim()) {
+            out.push('');
+            return;
+        }
+        const wrapped = doc.splitTextToSize(line, maxWidth);
+        wrapped.forEach(function (w) { out.push(w); });
+    });
+    return out.length ? out : ['—'];
+}
+
 function collectInvoiceSheetData() {
     const sheet = document.getElementById('order-invoice-sheet');
     if (!sheet) return null;
@@ -87,7 +124,7 @@ function collectInvoiceSheetData() {
         billTo: invoiceSheetLines(document.getElementById('inv-bill-to')),
         shipTo: invoiceSheetLines(document.getElementById('inv-ship-to')),
         items: items,
-        notes: invoiceSheetText(document.getElementById('inv-notes')).replace(/^—$/, ''),
+        notes: invoiceSheetNotes(document.getElementById('inv-notes')),
         subtotal: invoiceSheetText(document.getElementById('inv-subtotal')) || '$0.00',
         shipping: invoiceSheetText(document.getElementById('inv-shipping')) || '$0.00',
         credit: creditVisible ? invoiceSheetText(document.getElementById('inv-credit')) : '',
@@ -289,33 +326,23 @@ function buildInvoicePdfFromData(data) {
     });
 
     y = doc.lastAutoTable.finalY + 12;
-    const notesW = contentWidth * 0.55;
-    const totalsW = contentWidth - notesW - 12;
     const notesText = data.notes || '—';
-    const notesLines = doc.splitTextToSize(notesText, notesW - 16);
-    const notesH = Math.max(48, 22 + (notesLines.length * 10));
+    const notesLineH = 10;
+    const notesPadX = 8;
+    const notesHeaderH = 16;
+    const notesTopPad = 12;
+    const notesBottomPad = 10;
 
-    if (y + Math.max(notesH, 70) > pageHeight - 40) {
-        doc.addPage();
-        drawHeader();
-        y = 72;
-    }
-
-    doc.setFillColor(green[0], green[1], green[2]);
-    doc.roundedRect(margin, y, notesW, 16, 2, 2, 'F');
-    doc.setTextColor(gold[0], gold[1], gold[2]);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('NOTES', margin + 8, y + 11);
-    doc.setDrawColor(gold[0], gold[1], gold[2]);
-    doc.roundedRect(margin, y + 16, notesW, notesH - 16, 2, 2, 'S');
-    doc.setTextColor(ink[0], ink[1], ink[2]);
+    // Estimate wrapped line count at side-by-side width to decide layout
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
-    doc.text(notesLines, margin + 8, y + 30);
+    const sideNotesW = contentWidth * 0.55;
+    const sidePreview = wrapInvoiceNotesForPdf(doc, notesText, sideNotesW - (notesPadX * 2));
+    const useStackedNotes = sidePreview.length > 8 || String(notesText).split('\n').length > 6;
 
-    const totalsX = margin + notesW + 12;
-    let ty = y + 8;
+    const totalsW = useStackedNotes ? Math.min(220, contentWidth * 0.42) : (contentWidth - sideNotesW - 12);
+    const totalsX = useStackedNotes ? (pageWidth - margin - totalsW) : (margin + sideNotesW + 12);
+
     function totalRow(label, value, opts) {
         opts = opts || {};
         doc.setFont('helvetica', opts.bold ? 'bold' : 'normal');
@@ -326,15 +353,101 @@ function buildInvoicePdfFromData(data) {
         ty += opts.gap || 14;
     }
 
-    totalRow('SUBTOTAL', data.subtotal);
-    totalRow('SHIPPING', data.shipping);
-    if (data.credit) totalRow('CREDIT', data.credit, { color: [153, 27, 27] });
-    doc.setDrawColor(gold[0], gold[1], gold[2]);
-    doc.line(totalsX, ty - 4, totalsX + totalsW, ty - 4);
-    ty += 6;
-    totalRow('TOTAL', data.total, { bold: true, size: 12, color: green, gap: 16 });
+    function drawTotalsBlock(startY) {
+        ty = startY;
+        totalRow('SUBTOTAL', data.subtotal);
+        totalRow('SHIPPING', data.shipping);
+        if (data.credit) totalRow('CREDIT', data.credit, { color: [153, 27, 27] });
+        doc.setDrawColor(gold[0], gold[1], gold[2]);
+        doc.line(totalsX, ty - 4, totalsX + totalsW, ty - 4);
+        ty += 6;
+        totalRow('TOTAL', data.total, { bold: true, size: 12, color: green, gap: 16 });
+        return ty;
+    }
 
-    y = Math.max(y + notesH, ty) + 10;
+    function drawNotesBox(x, boxW, startY, lines) {
+        const bodyLines = lines.length ? lines : ['—'];
+        let idx = 0;
+        let cursorY = startY;
+
+        while (idx < bodyLines.length) {
+            const remaining = bodyLines.length - idx;
+            const avail = pageHeight - 40 - cursorY;
+            const fullH = notesHeaderH + notesTopPad + (remaining * notesLineH) + notesBottomPad;
+            let linesThisPage = remaining;
+
+            if (fullH > avail && avail < 80) {
+                doc.addPage();
+                drawHeader();
+                cursorY = 72;
+            } else if (fullH > avail) {
+                const fit = Math.max(1, Math.floor((avail - notesHeaderH - notesTopPad - notesBottomPad) / notesLineH));
+                linesThisPage = Math.min(remaining, fit);
+            }
+
+            const chunk = bodyLines.slice(idx, idx + linesThisPage);
+            const notesH = Math.max(
+                48,
+                notesHeaderH + notesTopPad + (chunk.length * notesLineH) + notesBottomPad
+            );
+            const label = idx === 0 ? 'NOTES' : 'NOTES (cont.)';
+
+            doc.setFillColor(green[0], green[1], green[2]);
+            doc.roundedRect(x, cursorY, boxW, notesHeaderH, 2, 2, 'F');
+            doc.setTextColor(gold[0], gold[1], gold[2]);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.text(label, x + notesPadX, cursorY + 11);
+            doc.setDrawColor(gold[0], gold[1], gold[2]);
+            doc.setLineWidth(0.8);
+            doc.roundedRect(x, cursorY + notesHeaderH, boxW, notesH - notesHeaderH, 2, 2, 'S');
+            doc.setTextColor(ink[0], ink[1], ink[2]);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+
+            let ly = cursorY + notesHeaderH + notesTopPad;
+            chunk.forEach(function (line) {
+                if (line) doc.text(String(line), x + notesPadX, ly);
+                ly += notesLineH;
+            });
+
+            idx += linesThisPage;
+            cursorY = cursorY + notesH + 8;
+            if (idx < bodyLines.length) {
+                doc.addPage();
+                drawHeader();
+                cursorY = 72;
+            }
+        }
+
+        return cursorY;
+    }
+
+    let ty = y + 8;
+    if (useStackedNotes) {
+        // Totals first (right-aligned), then full-width notes so long edit logs stay readable
+        if (y + 70 > pageHeight - 40) {
+            doc.addPage();
+            drawHeader();
+            y = 72;
+        }
+        const totalsEnd = drawTotalsBlock(y + 8);
+        y = drawNotesBox(margin, contentWidth, totalsEnd + 8, wrapInvoiceNotesForPdf(doc, notesText, contentWidth - (notesPadX * 2)));
+    } else {
+        const notesLines = wrapInvoiceNotesForPdf(doc, notesText, sideNotesW - (notesPadX * 2));
+        const notesH = Math.max(
+            48,
+            notesHeaderH + notesTopPad + (notesLines.length * notesLineH) + notesBottomPad
+        );
+        if (y + Math.max(notesH, 70) > pageHeight - 40) {
+            doc.addPage();
+            drawHeader();
+            y = 72;
+        }
+        const notesEnd = drawNotesBox(margin, sideNotesW, y, notesLines);
+        const totalsEnd = drawTotalsBlock(y + 8);
+        y = Math.max(notesEnd, totalsEnd) + 10;
+    }
     if (y > pageHeight - 40) {
         doc.addPage();
         drawHeader();
