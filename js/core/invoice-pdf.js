@@ -398,6 +398,162 @@ async function downloadOrderInvoice() {
     }
 }
 
+/**
+ * Print the open invoice via a hidden iframe.
+ * Avoids blank pages from window.print() + visibility CSS on fixed modals.
+ */
+function printOrderInvoice() {
+    const modal = document.getElementById('order-invoice-modal');
+    const sheet = document.getElementById('order-invoice-sheet');
+    if (!modal || modal.classList.contains('hidden') || !sheet) {
+        alert('Open an invoice first.');
+        return;
+    }
+
+    const clone = sheet.cloneNode(true);
+    clone.querySelectorAll('.invoice-no-print').forEach(function (el) { el.remove(); });
+    clone.querySelectorAll('.hidden').forEach(function (el) { el.remove(); });
+
+    let frame = document.getElementById('order-invoice-print-frame');
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = 'order-invoice-print-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('title', 'Invoice print');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '0';
+        frame.style.height = '0';
+        frame.style.border = '0';
+        document.body.appendChild(frame);
+    }
+
+    const title = (document.getElementById('inv-number') && document.getElementById('inv-number').textContent)
+        ? ('Invoice ' + String(document.getElementById('inv-number').textContent).trim())
+        : 'Invoice';
+    const baseHref = (document.querySelector('base') && document.querySelector('base').href)
+        || (window.location.origin + window.location.pathname.replace(/[^/]*$/, ''));
+
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + title.replace(/</g, '') + '</title>');
+    doc.write('<base href="' + baseHref + '">');
+    doc.write('<style>');
+    doc.write('@page{size:letter;margin:0.4in;}');
+    doc.write('*{box-sizing:border-box;}');
+    doc.write('body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;background:#fff;font-size:10pt;}');
+    doc.write('img{height:56px!important;width:auto!important;max-width:160px;object-fit:contain;}');
+    doc.write('h2{font-size:18pt;margin:0;color:#1E4D2B;}');
+    doc.write('.brand-green{color:#1E4D2B;}');
+    doc.write('table{width:100%;border-collapse:collapse;font-size:9pt;}');
+    doc.write('th,td{padding:0.28rem 0.4rem;text-align:left;vertical-align:top;}');
+    doc.write('th{background:#1E4D2B;color:#d4b78f;}');
+    doc.write('.mb-6{margin-bottom:0.55rem;}');
+    doc.write('.mb-3{margin-bottom:0.35rem;}');
+    doc.write('.mt-2{margin-top:0.35rem;}');
+    doc.write('.mt-3{margin-top:0.45rem;}');
+    doc.write('.gap-2{gap:0.35rem;}');
+    doc.write('.gap-4{gap:0.5rem;}');
+    doc.write('.gap-6{gap:0.75rem;}');
+    doc.write('.p-3{padding:0.35rem 0.45rem;}');
+    doc.write('.px-3{padding-left:0.45rem;padding-right:0.45rem;}');
+    doc.write('.px-4{padding-left:0.55rem;padding-right:0.55rem;}');
+    doc.write('.py-2{padding-top:0.3rem;padding-bottom:0.3rem;}');
+    doc.write('.py-3{padding-top:0.4rem;padding-bottom:0.4rem;}');
+    doc.write('.pt-2{padding-top:0.35rem;}');
+    doc.write('.text-xs{font-size:0.7rem;}');
+    doc.write('.text-sm{font-size:0.85rem;}');
+    doc.write('.text-lg{font-size:1.05rem;}');
+    doc.write('.text-3xl{font-size:1.6rem;}');
+    doc.write('.font-bold{font-weight:700;}');
+    doc.write('.font-semibold{font-weight:600;}');
+    doc.write('.font-medium{font-weight:500;}');
+    doc.write('.font-mono{font-family:ui-monospace,Menlo,Consolas,monospace;}');
+    doc.write('.uppercase{text-transform:uppercase;}');
+    doc.write('.tracking-wide{letter-spacing:0.04em;}');
+    doc.write('.italic{font-style:italic;}');
+    doc.write('.text-center{text-align:center;}');
+    doc.write('.text-right{text-align:right;}');
+    doc.write('.leading-relaxed{line-height:1.45;}');
+    doc.write('.whitespace-pre-wrap{white-space:pre-wrap;}');
+    doc.write('.break-all{word-break:break-all;}');
+    doc.write('.flex{display:flex;}');
+    doc.write('.flex-col{flex-direction:column;}');
+    doc.write('.items-start{align-items:flex-start;}');
+    doc.write('.items-end{align-items:flex-end;}');
+    doc.write('.justify-between{justify-content:space-between;}');
+    doc.write('.self-end{align-self:flex-end;}');
+    doc.write('.space-y-0\\.5>*+*{margin-top:0.125rem;}');
+    doc.write('.space-y-2>*+*{margin-top:0.4rem;}');
+    doc.write('.grid{display:grid;}');
+    doc.write('.grid-cols-2{grid-template-columns:1fr 1fr;}');
+    doc.write('.grid.grid-cols-1{grid-template-columns:1fr 1fr;}');
+    doc.write('.rounded-xl,.rounded-2xl{border-radius:6px;}');
+    doc.write('.overflow-hidden{overflow:hidden;}');
+    doc.write('.border{border:1px solid #d4b78f;}');
+    doc.write('.border-2{border:2px solid #6B4423;}');
+    doc.write('.border-t{border-top:1px solid #d4b78f;}');
+    doc.write('.border-\\[\\#d4b78f\\]{border-color:#d4b78f;}');
+    doc.write('.border-\\[\\#1E4D2B\\]{border-color:#1E4D2B;}');
+    doc.write('.bg-white{background:#fff;}');
+    doc.write('.bg-\\[\\#1E4D2B\\]{background:#1E4D2B;}');
+    doc.write('.bg-\\[\\#c2410c\\]{background:#c2410c;}');
+    doc.write('.text-\\[\\#1E4D2B\\]{color:#1E4D2B;}');
+    doc.write('.text-\\[\\#6B4423\\]{color:#6B4423;}');
+    doc.write('.text-\\[\\#d4b78f\\]{color:#d4b78f;}');
+    doc.write('.text-white{color:#fff;}');
+    doc.write('.text-red-700{color:#b91c1c;}');
+    doc.write('.opacity-90{opacity:0.9;}');
+    doc.write('.min-h-\\[72px\\]{min-height:0;}');
+    doc.write('#order-invoice-sheet{border:none!important;max-width:none!important;width:100%!important;padding:0!important;box-shadow:none!important;border-radius:0!important;max-height:none!important;overflow:visible!important;}');
+    doc.write('</style></head><body>');
+    doc.write(clone.outerHTML);
+    doc.write('</body></html>');
+    doc.close();
+
+    const triggerPrint = function () {
+        try {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+        } catch (err) {
+            console.error('printOrderInvoice', err);
+            alert('Could not open the print dialog. Try Download and open the PDF instead.');
+        }
+    };
+
+    // Wait briefly so images (logo) can load before the print dialog
+    const imgs = frame.contentWindow.document.images;
+    if (!imgs || !imgs.length) {
+        setTimeout(triggerPrint, 50);
+        return;
+    }
+    let pending = imgs.length;
+    let done = false;
+    const finish = function () {
+        if (done) return;
+        done = true;
+        setTimeout(triggerPrint, 50);
+    };
+    Array.prototype.forEach.call(imgs, function (img) {
+        if (img.complete) {
+            pending -= 1;
+            if (pending <= 0) finish();
+            return;
+        }
+        img.addEventListener('load', function () {
+            pending -= 1;
+            if (pending <= 0) finish();
+        });
+        img.addEventListener('error', function () {
+            pending -= 1;
+            if (pending <= 0) finish();
+        });
+    });
+    if (pending <= 0) finish();
+    setTimeout(finish, 1200);
+}
+
 function setInvoiceStatusBadge(text) {
     const el = document.getElementById('inv-status');
     if (!el) return;
@@ -415,4 +571,5 @@ window.invoiceDownloadFilename = invoiceDownloadFilename;
 window.collectInvoiceSheetData = collectInvoiceSheetData;
 window.buildInvoicePdfFromData = buildInvoicePdfFromData;
 window.downloadOrderInvoice = downloadOrderInvoice;
+window.printOrderInvoice = printOrderInvoice;
 window.setInvoiceStatusBadge = setInvoiceStatusBadge;

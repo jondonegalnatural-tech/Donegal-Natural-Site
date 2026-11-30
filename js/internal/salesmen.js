@@ -3624,16 +3624,7 @@ function hideOrderInvoiceModal() {
     modal.classList.add('hidden');
 }
 
-function printOrderInvoice() {
-    const modal = document.getElementById('order-invoice-modal');
-    if (!modal || modal.classList.contains('hidden')) {
-        alert('Open an invoice first.');
-        return;
-    }
-    window.print();
-}
-
-// invoiceDownloadFilename + downloadOrderInvoice live in js/core/invoice-pdf.js
+// printOrderInvoice + downloadOrderInvoice live in js/core/invoice-pdf.js
 
 function openOrderInvoiceModal(orderId) {
     const order = (allOrders || []).find(o => String(o.id) === String(orderId));
@@ -4037,7 +4028,6 @@ window.deleteSalesman = deleteSalesman;
 window.resetSalesmanPassword = resetSalesmanPassword;
 window.renderSalesmanOrdersList = renderSalesmanOrdersList;
 window.hideOrderInvoiceModal = hideOrderInvoiceModal;
-window.printOrderInvoice = printOrderInvoice;
 window.openOrderInvoiceModal = openOrderInvoiceModal;
 window.openSalesmanOrderInvoice = openSalesmanOrderInvoice;
 window.loadSalesmen = loadSalesmen;

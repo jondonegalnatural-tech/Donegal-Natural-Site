@@ -2908,18 +2908,40 @@ function printSelectedOrders() {
 
     printContent += `</body></html>`;
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-        alert('Please allow pop-ups to print orders.');
-        return;
+    // Prefer a hidden iframe so print still works when pop-ups are blocked
+    let frame = document.getElementById('orders-selected-print-frame');
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = 'orders-selected-print-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('title', 'Selected orders print');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '0';
+        frame.style.height = '0';
+        frame.style.border = '0';
+        document.body.appendChild(frame);
     }
-    printWindow.opener = null;
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-        printWindow.print();
-    }, 300);
+
+    try {
+        const doc = frame.contentWindow.document;
+        doc.open();
+        doc.write(printContent);
+        doc.close();
+        frame.contentWindow.focus();
+        setTimeout(() => {
+            try {
+                frame.contentWindow.print();
+            } catch (err) {
+                console.error('printSelectedOrders', err);
+                alert('Could not open the print dialog.');
+            }
+        }, 300);
+    } catch (err) {
+        console.error('printSelectedOrders', err);
+        alert('Could not prepare orders for printing.');
+    }
 }
 
 window.notifyMarshallProforma = notifyMarshallProforma;
