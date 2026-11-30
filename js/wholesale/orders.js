@@ -773,12 +773,12 @@ function showBrandedInvoice(order) {
                 </div>
                 <div class="flex items-center gap-3">
                     <button type="button"
-                            onclick="window.print()"
-                            class="text-sm font-semibold border border-[#d4b78f] text-[#d4b78f] px-3 py-1.5 rounded-lg hover:bg-[#254a2f] print:hidden">
+                            onclick="printBrandedOrderInvoice()"
+                            class="text-sm font-semibold border border-[#d4b78f] text-[#d4b78f] px-3 py-1.5 rounded-lg hover:bg-[#254a2f] print:hidden branded-invoice-no-print">
                         Print
                     </button>
                     <button onclick="document.getElementById('branded-invoice-modal').remove()" 
-                            class="text-2xl hover:text-white leading-none print:hidden">&times;</button>
+                            class="text-2xl hover:text-white leading-none print:hidden branded-invoice-no-print">&times;</button>
                 </div>
             </div>
 
@@ -903,6 +903,153 @@ function showBrandedInvoice(order) {
     document.body.appendChild(modal);
 }
 
+/**
+ * Print the wholesale order invoice via a hidden iframe.
+ * Page @media print CSS only reveals the price-list modal, so window.print()
+ * on this invoice produced a blank page.
+ */
+function printBrandedOrderInvoice() {
+    const modal = document.getElementById('branded-invoice-modal');
+    if (!modal) {
+        alert('Open an invoice first.');
+        return;
+    }
+    const sheet = modal.querySelector('.bg-white.rounded-2xl') || modal.firstElementChild;
+    if (!sheet) {
+        alert('Open an invoice first.');
+        return;
+    }
+
+    const clone = sheet.cloneNode(true);
+    clone.querySelectorAll('.branded-invoice-no-print, .print\\:hidden').forEach(function (el) {
+        el.remove();
+    });
+
+    let frame = document.getElementById('branded-invoice-print-frame');
+    if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = 'branded-invoice-print-frame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('title', 'Order invoice print');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '0';
+        frame.style.height = '0';
+        frame.style.border = '0';
+        document.body.appendChild(frame);
+    }
+
+    const baseHref = (document.querySelector('base') && document.querySelector('base').href)
+        || (window.location.origin + window.location.pathname.replace(/[^/]*$/, ''));
+
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Pro Forma Invoice</title>');
+    doc.write('<base href="' + baseHref + '">');
+    doc.write('<style>');
+    doc.write('@page{size:letter;margin:0.5in;}');
+    doc.write('*{box-sizing:border-box;}');
+    doc.write('body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;background:#fff;}');
+    doc.write('img{height:48px!important;width:auto!important;max-width:140px;object-fit:contain;}');
+    doc.write('.bg-\\[\\#1E4D2B\\]{background:#1E4D2B;}');
+    doc.write('.text-\\[\\#d4b78f\\]{color:#d4b78f;}');
+    doc.write('.text-\\[\\#6B4423\\]{color:#6B4423;}');
+    doc.write('.text-\\[\\#1E4D2B\\]{color:#1E4D2B;}');
+    doc.write('.brand-green{color:#1E4D2B;}');
+    doc.write('.bg-\\[\\#f8f4eb\\]{background:#f8f4eb;}');
+    doc.write('.border{border:1px solid #d4b78f;}');
+    doc.write('.border-\\[\\#d4b78f\\]{border-color:#d4b78f;}');
+    doc.write('.border-b{border-bottom:1px solid #e8d9c2;}');
+    doc.write('.border-b-2{border-bottom:2px solid #6B4423;}');
+    doc.write('.border-t{border-top:1px solid #e8d9c2;}');
+    doc.write('.border-t-2{border-top:2px solid #6B4423;}');
+    doc.write('.border-\\[\\#6B4423\\]{border-color:#6B4423;}');
+    doc.write('.border-\\[\\#e8d9c2\\]{border-color:#e8d9c2;}');
+    doc.write('.rounded-2xl,.rounded-xl,.rounded-lg,.rounded-t-2xl{border-radius:8px;}');
+    doc.write('.p-6{padding:1.25rem;}');
+    doc.write('.p-4{padding:1rem;}');
+    doc.write('.py-2{padding-top:0.4rem;padding-bottom:0.4rem;}');
+    doc.write('.py-3{padding-top:0.55rem;padding-bottom:0.55rem;}');
+    doc.write('.pt-4{padding-top:0.85rem;}');
+    doc.write('.pt-2{padding-top:0.4rem;}');
+    doc.write('.mb-1{margin-bottom:0.2rem;}');
+    doc.write('.mt-1{margin-top:0.2rem;}');
+    doc.write('.mt-2{margin-top:0.4rem;}');
+    doc.write('.ml-auto{margin-left:auto;}');
+    doc.write('.space-y-6>*+*{margin-top:1.1rem;}');
+    doc.write('.space-y-1>*+*{margin-top:0.25rem;}');
+    doc.write('.flex{display:flex;}');
+    doc.write('.flex-wrap{flex-wrap:wrap;}');
+    doc.write('.items-center{align-items:center;}');
+    doc.write('.items-start{align-items:flex-start;}');
+    doc.write('.justify-between{justify-content:space-between;}');
+    doc.write('.gap-3{gap:0.65rem;}');
+    doc.write('.gap-4{gap:0.85rem;}');
+    doc.write('.grid{display:grid;}');
+    doc.write('.grid-cols-1{grid-template-columns:1fr 1fr;}');
+    doc.write('.w-full{width:100%;}');
+    doc.write('.max-w-xs{max-width:18rem;}');
+    doc.write('.text-xs{font-size:0.75rem;}');
+    doc.write('.text-sm{font-size:0.875rem;}');
+    doc.write('.text-2xl{font-size:1.4rem;}');
+    doc.write('.text-lg{font-size:1.1rem;}');
+    doc.write('.font-bold{font-weight:700;}');
+    doc.write('.font-semibold{font-weight:600;}');
+    doc.write('.font-medium{font-weight:500;}');
+    doc.write('.font-mono{font-family:ui-monospace,Menlo,Consolas,monospace;}');
+    doc.write('.text-left{text-align:left;}');
+    doc.write('.text-center{text-align:center;}');
+    doc.write('.text-right{text-align:right;}');
+    doc.write('.opacity-90{opacity:0.9;}');
+    doc.write('table{width:100%;border-collapse:collapse;}');
+    doc.write('</style></head><body>');
+    doc.write(clone.outerHTML);
+    doc.write('</body></html>');
+    doc.close();
+
+    const triggerPrint = function () {
+        try {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+        } catch (err) {
+            console.error('printBrandedOrderInvoice', err);
+            alert('Could not open the print dialog.');
+        }
+    };
+
+    const imgs = frame.contentWindow.document.images;
+    if (!imgs || !imgs.length) {
+        setTimeout(triggerPrint, 50);
+        return;
+    }
+    let pending = imgs.length;
+    let done = false;
+    const finish = function () {
+        if (done) return;
+        done = true;
+        setTimeout(triggerPrint, 50);
+    };
+    Array.prototype.forEach.call(imgs, function (img) {
+        if (img.complete) {
+            pending -= 1;
+            if (pending <= 0) finish();
+            return;
+        }
+        img.addEventListener('load', function () {
+            pending -= 1;
+            if (pending <= 0) finish();
+        });
+        img.addEventListener('error', function () {
+            pending -= 1;
+            if (pending <= 0) finish();
+        });
+    });
+    if (pending <= 0) finish();
+    setTimeout(finish, 1200);
+}
+
+window.printBrandedOrderInvoice = printBrandedOrderInvoice;
 window.loadMyQuotes = loadMyQuotes;
 window.switchQuotesStoreFilter = switchQuotesStoreFilter;
 window.loadOrderHistory = loadOrderHistory;
