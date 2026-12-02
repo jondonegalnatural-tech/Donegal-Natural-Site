@@ -8,7 +8,7 @@ async function loadCustomers() {
     try {
         const { data, error } = await supabaseClient
             .from('customers')
-            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
+            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items, assortment_access')
             .order('created_at', { ascending: false });
 
         if (error) {
@@ -40,6 +40,7 @@ async function loadCustomers() {
                 onboarding_complete: !!c.onboarding_complete,
                 pricingApprovedAt: c.pricing_approved_at || null,
                 pricingApprovedBy: c.pricing_approved_by || null,
+                assortmentAccess: c.assortment_access !== false,
                 assignedAt: c.assigned_at || null,
                 lastLoginAt: c.last_login_at || null,
                 salesmanCommissionPercent: c.salesman_commission_percent != null && c.salesman_commission_percent !== ''
@@ -1116,13 +1117,19 @@ onboardingSection.innerHTML = `
         sheetHtml = '<p class="text-sm text-red-600">Could not load price sheet.</p>';
     }
 
+    const assortmentOk = customer.assortmentAccess !== false;
     pricingSection.innerHTML = `
         <p class="text-sm font-semibold brand-green mb-1">Pricing Access</p>
+        <p class="text-sm mb-1 ${assortmentOk ? 'text-green-700' : 'text-orange-700'}">
+            ${assortmentOk
+                ? '<i class="fas fa-check-circle mr-1"></i> Full assortment browse enabled (no prices until unlocked)'
+                : '<i class="fas fa-exclamation-circle mr-1"></i> Assortment browse disabled'}
+        </p>
         <p class="text-sm mb-3 ${isPricingApproved ? 'text-green-700' : 'text-orange-700'}">
             ${isPricingApproved
-                ? `<i class="fas fa-check-circle mr-1"></i> Approved ${new Date(customer.pricingApprovedAt).toLocaleDateString()}
+                ? `<i class="fas fa-check-circle mr-1"></i> Pricing approved ${new Date(customer.pricingApprovedAt).toLocaleDateString()}
                    ${customer.pricingApprovedBy ? ' by ' + escapeHtml(customer.pricingApprovedBy) : ''}`
-                : `<i class="fas fa-exclamation-circle mr-1"></i> Not approved — customer cannot see prices`}
+                : `<i class="fas fa-exclamation-circle mr-1"></i> Pricing not approved — customer cannot see prices or submit quotes`}
         </p>
         <label class="flex items-center gap-2 text-sm text-[#6B4423] mb-3">
             <input type="checkbox" id="modal-customer-special-pricing"

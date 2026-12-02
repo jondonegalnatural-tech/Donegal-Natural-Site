@@ -2133,6 +2133,9 @@ function pickRandomProducts(count) {
 }
 
 function formatCardPrice(product) {
+    if (typeof wholesaleBrowseWithoutPricing === 'function' && wholesaleBrowseWithoutPricing()) {
+        return 'Pricing pending';
+    }
     let displayPrice = String((product && product.price) || '').trim();
     if (!displayPrice) return '';
     if (displayPrice.toLowerCase().includes('market')) return displayPrice;
@@ -2151,6 +2154,9 @@ function formatPackSize(cs) {
 }
 
 function formatListPrice(price, isMarket) {
+    if (typeof wholesaleBrowseWithoutPricing === 'function' && wholesaleBrowseWithoutPricing()) {
+        return 'Pricing pending';
+    }
     const raw = String(price || '').trim();
     if (!raw) return '';
     if (isMarket || raw.toLowerCase().includes('market')) return raw;
@@ -2383,12 +2389,14 @@ function renderWholesaleItemGrid(container) {
             '<td class="p-2.5 text-right font-semibold brand-green whitespace-nowrap">' +
             escapeHtml(priceText || '—') + '</td>' +
             '<td class="p-2.5 text-center whitespace-nowrap">' +
-            (oos
+            (wholesaleBrowseWithoutPricing()
+                ? '<span class="text-xs text-[#6B4423]">Pricing pending</span>'
+                : (oos
                 ? '<span class="text-xs text-orange-700">Unavailable</span>'
                 : ('<input type="number" min="1" value="1" class="w-16 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-sm mr-2" id="grid-qty-' + idx + '">' +
                     '<button type="button" class="px-3 py-1 text-xs font-semibold rounded-lg bg-[#1E4D2B] text-[#d4b78f]" ' +
                     'onclick="addToQuote(decodeURIComponent(\'' + safeName + '\'), decodeURIComponent(\'' + safePrice + '\'), decodeURIComponent(\'' + safeCs + '\'), (document.getElementById(\'grid-qty-' + idx + '\')||{}).value || 1)">' +
-                    'Add</button>')) +
+                    'Add</button>'))) +
             '</td></tr>';
     });
     html += '</tbody></table></div>' +
@@ -3771,9 +3779,15 @@ function buildCombinedCard(group) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'card-add';
-    btn.textContent = 'Add to Quote';
+    btn.textContent = wholesaleBrowseWithoutPricing() ? 'Pricing pending' : 'Add to Quote';
+    if (wholesaleBrowseWithoutPricing()) btn.disabled = true;
 
     function syncCombinedOosButton(productName) {
+        if (wholesaleBrowseWithoutPricing()) {
+            btn.disabled = true;
+            btn.textContent = 'Pricing pending';
+            return;
+        }
         if (typeof isWholesaleOos === 'function' && isWholesaleOos(productName)) {
             btn.disabled = true;
             btn.textContent = wholesaleOosLabel(productName) || 'Out of Stock';
@@ -3839,6 +3853,10 @@ function buildCombinedCard(group) {
         btn.onclick = () => {
             if (window._customerIsInactive) {
                 alert('This account is currently inactive and cannot add items to a quote.');
+                return;
+            }
+            if (wholesaleBrowseWithoutPricing()) {
+                alert('Pricing is not approved for your account yet. You can browse the assortment, but quotes unlock after your salesman sets pricing.');
                 return;
             }
             const chosen = selectedVariants();
@@ -3925,6 +3943,10 @@ function buildCombinedCard(group) {
                 alert('This account is currently inactive and cannot add items to a quote.');
                 return;
             }
+            if (wholesaleBrowseWithoutPricing()) {
+                alert('Pricing is not approved for your account yet. You can browse the assortment, but quotes unlock after your salesman sets pricing.');
+                return;
+            }
             selected = findSelected();
             if (isWholesaleOos(selected.name)) {
                 alert(wholesaleOosLabel(selected.name) || 'This item is out of stock.');
@@ -3991,11 +4013,20 @@ function buildProductCard(product) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'card-add';
-    btn.textContent = isWholesaleOos(product.name)
-        ? (wholesaleOosLabel(product.name) || 'Out of Stock')
-        : 'Add to Quote';
-    if (isWholesaleOos(product.name)) btn.disabled = true;
+    if (wholesaleBrowseWithoutPricing()) {
+        btn.textContent = 'Pricing pending';
+        btn.disabled = true;
+    } else {
+        btn.textContent = isWholesaleOos(product.name)
+            ? (wholesaleOosLabel(product.name) || 'Out of Stock')
+            : 'Add to Quote';
+        if (isWholesaleOos(product.name)) btn.disabled = true;
+    }
     btn.onclick = () => {
+        if (wholesaleBrowseWithoutPricing()) {
+            alert('Pricing is not approved for your account yet. You can browse the assortment, but quotes unlock after your salesman sets pricing.');
+            return;
+        }
         if (isWholesaleOos(product.name)) {
             alert(wholesaleOosLabel(product.name) || 'This item is out of stock.');
             return;
@@ -4148,6 +4179,53 @@ function startRecommendedRotator() {
     }, 45000);
 }
 
+function customerCanBrowseAssortment(customer) {
+    if (!customer || !customer.id) return false;
+    if (window._customerIsInactive) return false;
+    const status = String(customer.status || '').toLowerCase().trim();
+    if (status && status !== 'active' && status !== 'approved') return false;
+    // Explicit opt-out from admin accept; missing/null defaults to allowed for older rows.
+    if (customer.assortment_access === false) return false;
+    return true;
+}
+
+function customerCanSeePricing(customer) {
+    return !!(customer && customer.pricing_approved_at);
+}
+
+function wholesaleBrowseWithoutPricing() {
+    return !!window._wholesaleBrowseWithoutPricing;
+}
+
+function applyAssortmentWithoutPricingCatalog() {
+    const base = Array.isArray(window._wholesaleCatalogBase) && window._wholesaleCatalogBase.length
+        ? window._wholesaleCatalogBase
+        : (WHOLESALE_PRICES || []);
+    WHOLESALE_PRICES = base.map(function (p) {
+        return Object.assign({}, p, { price: '', isMarketPrice: false });
+    });
+    // Full company assortment while pricing is pending — do not fail closed to a salesman sheet.
+    window._brianAllowedProductNames = new Set((WHOLESALE_PRICES || []).map(function (p) {
+        return normalizeProductName(p && p.name);
+    }));
+    window._brianAllowedRawNames = new Set((WHOLESALE_PRICES || []).map(function (p) {
+        return p && p.name;
+    }).filter(Boolean));
+    window._wholesaleBrowseWithoutPricing = true;
+}
+
+function assortmentPendingBannerHtml() {
+    return `
+        <div class="bg-[#f8f4eb] border-2 border-[#6B4423] rounded-2xl p-4 mb-5 max-w-3xl">
+            <p class="font-semibold brand-green">Full assortment available — pricing pending</p>
+            <p class="text-sm text-[#6B4423] mt-1 leading-relaxed">
+                You can browse every product below. Prices and quotes unlock after your salesman
+                attaches your wholesale price sheet.
+            </p>
+        </div>
+    `;
+}
+
 function renderPortalProducts() {
     const container = document.getElementById('portal-products');
     if (!container) return;
@@ -4166,30 +4244,42 @@ function renderPortalProducts() {
     }
 
     const customer = window._currentCustomer;
-    if (!customer || !customer.pricing_approved_at) {
+    if (!customerCanBrowseAssortment(customer)) {
         stopRecommendedRotator();
         updateProductsHeading('Wholesale Products');
         container.innerHTML = `
             <div class="bg-white border-2 border-[#6B4423] rounded-2xl p-10 text-center max-w-xl mx-auto">
                 <i class="fas fa-lock text-4xl text-[#6B4423] mb-4"></i>
-                <h3 class="text-xl font-bold brand-green mb-2">Pricing not available yet</h3>
+                <h3 class="text-xl font-bold brand-green mb-2">Catalog not available yet</h3>
                 <p class="text-[#6B4423] text-sm leading-relaxed">
-                    Your salesman has not approved pricing for your account yet.
-                    You’ll be able to browse wholesale prices once they attach your price sheet.
+                    Your account is not active for browsing yet. Contact Donegal Natural if you need help.
                 </p>
             </div>
         `;
         return;
     }
 
+    if (!customerCanSeePricing(customer)) {
+        // Keep assortment browse available; prices/quotes stay locked until salesman unlocks pricing.
+        if (!wholesaleBrowseWithoutPricing() || !(WHOLESALE_PRICES || []).length) {
+            applyAssortmentWithoutPricingCatalog();
+        }
+    }
+
     if (useWholesaleItemGrid()) {
         renderWholesaleItemGrid(container);
+        if (wholesaleBrowseWithoutPricing()) {
+            container.insertAdjacentHTML('afterbegin', assortmentPendingBannerHtml());
+        }
         return;
     }
 
     if (currentCategoryFilter === 'All') {
         renderRecommendedCards();
         startRecommendedRotator();
+        if (wholesaleBrowseWithoutPricing()) {
+            container.insertAdjacentHTML('afterbegin', assortmentPendingBannerHtml());
+        }
         return;
     }
 
@@ -4206,6 +4296,9 @@ function renderPortalProducts() {
             p.category === currentCategoryFilter && !isTestProductName(p.name)
         );
         renderGroupedCategoryCards(container, productsToShow, 'No products found in this category.');
+        if (wholesaleBrowseWithoutPricing()) {
+            container.insertAdjacentHTML('afterbegin', assortmentPendingBannerHtml());
+        }
         return;
     }
 
@@ -4246,6 +4339,9 @@ function renderPortalProducts() {
         container.innerHTML = '<p class="text-center py-8 text-[#6B4423]">No products found in this category.</p>';
     }
     insertWholesaleTestCard(container);
+    if (wholesaleBrowseWithoutPricing()) {
+        container.insertAdjacentHTML('afterbegin', assortmentPendingBannerHtml());
+    }
 }
 
 function setupSearch() {
@@ -4814,10 +4910,20 @@ async function loadWholesaleCatalog() {
         window._wholesaleCatalogBase = (WHOLESALE_PRICES || []).map(function (p) {
             return Object.assign({}, p);
         });
-        await applyBrianWholesaleSheetPrices();
+        const customer = window._currentCustomer;
+        if (customerCanBrowseAssortment(customer) && !customerCanSeePricing(customer)) {
+            applyAssortmentWithoutPricingCatalog();
+        } else {
+            window._wholesaleBrowseWithoutPricing = false;
+            await applyBrianWholesaleSheetPrices();
+        }
     } catch (err) {
         console.error('loadWholesaleCatalog error — keeping hardcoded list:', err);
-        if (typeof applyBrianWholesaleSheetPrices === 'function') {
+        const customer = window._currentCustomer;
+        if (customerCanBrowseAssortment(customer) && !customerCanSeePricing(customer)) {
+            applyAssortmentWithoutPricingCatalog();
+        } else if (typeof applyBrianWholesaleSheetPrices === 'function') {
+            window._wholesaleBrowseWithoutPricing = false;
             await applyBrianWholesaleSheetPrices();
         }
     }
@@ -5036,6 +5142,10 @@ window.isJonathanCardPreview = isJonathanCardPreview;
 window.insertWholesaleTestCard = insertWholesaleTestCard;
 window.renderRecommendedCards = renderRecommendedCards;
 window.startRecommendedRotator = startRecommendedRotator;
+window.customerCanBrowseAssortment = customerCanBrowseAssortment;
+window.customerCanSeePricing = customerCanSeePricing;
+window.wholesaleBrowseWithoutPricing = wholesaleBrowseWithoutPricing;
+window.applyAssortmentWithoutPricingCatalog = applyAssortmentWithoutPricingCatalog;
 window.renderPortalProducts = renderPortalProducts;
 window.setupSearch = setupSearch;
 window.filterAndRenderProducts = filterAndRenderProducts;

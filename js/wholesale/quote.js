@@ -4,6 +4,10 @@ function showPackagedItemModal(name, price, cs, category, image = null, healthBe
         alert('This account is currently inactive and cannot add items to a quote.');
         return;
     }
+    if (typeof wholesaleBrowseWithoutPricing === 'function' && wholesaleBrowseWithoutPricing()) {
+        alert('Pricing is not approved for your account yet. You can browse the assortment, but quotes unlock after your salesman sets pricing.');
+        return;
+    }
     if (typeof isProductAllowedForBrian === 'function' && !isProductAllowedForBrian(name)) {
         alert('This item is not on your pricing sheet and cannot be ordered.');
         return;
@@ -318,6 +322,10 @@ function addToQuoteFromModal() {
 }
 
 function addToQuote(name, price, cs, quantity) {
+    if (typeof wholesaleBrowseWithoutPricing === 'function' && wholesaleBrowseWithoutPricing()) {
+        alert('Pricing is not approved for your account yet. You can browse the assortment, but quotes unlock after your salesman sets pricing.');
+        return;
+    }
     if (typeof isProductAllowedForBrian === 'function' && !isProductAllowedForBrian(name)) {
         alert('This item is not on your pricing sheet and cannot be ordered.');
         return;

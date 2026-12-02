@@ -39,7 +39,13 @@ async function switchActiveCustomer(customerId) {
     if (typeof loadOpenQuoteForActiveStore === 'function') {
         await loadOpenQuoteForActiveStore();
     }
-    if (typeof applyBrianWholesaleSheetPrices === 'function') {
+    if (typeof customerCanBrowseAssortment === 'function' &&
+        typeof customerCanSeePricing === 'function' &&
+        customerCanBrowseAssortment(next) && !customerCanSeePricing(next) &&
+        typeof applyAssortmentWithoutPricingCatalog === 'function') {
+        applyAssortmentWithoutPricingCatalog();
+    } else if (typeof applyBrianWholesaleSheetPrices === 'function') {
+        window._wholesaleBrowseWithoutPricing = false;
         await applyBrianWholesaleSheetPrices();
     }
     if (typeof renderCategoryFilters === 'function') renderCategoryFilters();
@@ -82,7 +88,13 @@ async function setActiveCustomer(id) {
 
     window._currentCustomer = found;
     localStorage.setItem('activeCustomerId', String(found.id));
-    if (typeof applyBrianWholesaleSheetPrices === 'function') {
+    if (typeof customerCanBrowseAssortment === 'function' &&
+        typeof customerCanSeePricing === 'function' &&
+        customerCanBrowseAssortment(found) && !customerCanSeePricing(found) &&
+        typeof applyAssortmentWithoutPricingCatalog === 'function') {
+        applyAssortmentWithoutPricingCatalog();
+    } else if (typeof applyBrianWholesaleSheetPrices === 'function') {
+        window._wholesaleBrowseWithoutPricing = false;
         await applyBrianWholesaleSheetPrices();
     }
 
@@ -227,11 +239,21 @@ function clearInactiveSoftRestriction() {
     });
 
     const qs = document.getElementById('quote-sidebar');
+    const pricingPending = typeof customerCanSeePricing === 'function'
+        ? !customerCanSeePricing(window._currentCustomer)
+        : !(window._currentCustomer && window._currentCustomer.pricing_approved_at);
     if (qs) {
-        qs.style.display = '';
-        // Desktop restores via CSS; mobile stays hidden until user opens it
-        if (window.innerWidth >= 1024) {
-            qs.classList.remove('hidden');
+        if (pricingPending) {
+            // Assortment browse without pricing — hide quote cart until prices unlock.
+            qs.classList.add('hidden');
+            qs.classList.remove('flex');
+            qs.style.display = 'none';
+        } else {
+            qs.style.display = '';
+            // Desktop restores via CSS; mobile stays hidden until user opens it
+            if (window.innerWidth >= 1024) {
+                qs.classList.remove('hidden');
+            }
         }
     }
 }
@@ -345,7 +367,7 @@ function showAccountInfo() {
                 <div>
                     <p class="text-[#6B4423] font-semibold">Pricing Status</p>
                     <p class="${pricingOk ? 'text-green-700 font-semibold' : 'text-orange-700'}">
-                        ${pricingOk ? 'Approved' : 'Awaiting salesman approval'}
+                        ${pricingOk ? 'Approved' : 'Assortment open · pricing pending salesman approval'}
                     </p>
                 </div>
                 <div>
@@ -401,7 +423,7 @@ function showAccountInfo() {
             <p class="text-sm ${pricingOk ? 'text-[#6B4423]' : 'text-orange-700'}">
                 ${pricingOk
                     ? 'Uses your assigned salesman\'s sheet and any extras on this store only.'
-                    : 'Prices unlock after your salesman approves pricing.'}
+                    : 'You can browse the full assortment now. Prices unlock after your salesman approves pricing.'}
             </p>
         </div>
     `;
