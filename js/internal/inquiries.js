@@ -361,8 +361,6 @@ async function openInquiryApprovalModal(inquiryId) {
         document.getElementById('ia-company').value = inquiry.company_name || '';
         document.getElementById('ia-email').value = inquiry.email || '';
         document.getElementById('ia-phone').value = inquiry.phone || '';
-        const assortmentEl = document.getElementById('ia-assortment-access');
-        if (assortmentEl) assortmentEl.checked = true;
 
         const notesText = inquiry.notes || '';
 
@@ -765,9 +763,7 @@ async function confirmInquiryApproval() {
             lat: isFinite(shipLat) ? shipLat : null,
             lng: isFinite(shipLng) ? shipLng : null,
             place_id: shipPlace || null,
-            require_payment_method: !!(document.getElementById('ia-require-payment') && document.getElementById('ia-require-payment').checked),
-            // Default on: browse full assortment immediately; prices stay locked until salesman unlocks.
-            assortment_access: !(document.getElementById('ia-assortment-access') && !document.getElementById('ia-assortment-access').checked)
+            require_payment_method: !!(document.getElementById('ia-require-payment') && document.getElementById('ia-require-payment').checked)
         };
 
         if (loginExists) {
@@ -803,7 +799,6 @@ async function confirmInquiryApproval() {
                 place_id: customerPayload.place_id,
                 salesman_commission_percent: commissionPercent,
                 require_payment_method: customerPayload.require_payment_method,
-                assortment_access: customerPayload.assortment_access,
                 updated_at: new Date().toISOString()
             };
             if (!loginExists) {
@@ -921,10 +916,6 @@ async function confirmInquiryApproval() {
                 details: { salesman: salesmanName || '', loginExists: !!loginExists }
             });
         }
-        const assortmentGranted = customerPayload.assortment_access !== false;
-        const assortmentLine = assortmentGranted
-            ? 'Full assortment browse granted (no prices until salesman unlocks).\n'
-            : 'Assortment browse not granted (catalog stays locked until pricing).\n';
         if (loginExists) {
             alert(
                 'Inquiry approved.\n' +
@@ -932,7 +923,6 @@ async function confirmInquiryApproval() {
                     ? 'Existing store updated.\n'
                     : 'New store attached to the existing login.\n') +
                 'Status set to Active.\n' +
-                assortmentLine +
                 'Login and password were not changed.\n' +
                 'No credentials email was sent.\n' +
                 (salesmanId ? 'Assigned to: ' + salesmanName : 'No salesman assigned (you can assign later)')
@@ -942,7 +932,6 @@ async function confirmInquiryApproval() {
                 'Inquiry approved.\n' +
                 'Customer created.\n' +
                 'Status set to Active.\n' +
-                assortmentLine +
                 'Login account created.\n' +
                 (salesmanId ? 'Assigned to: ' + salesmanName : 'No salesman assigned (you can assign later)') + '\n\n' +
                 'Customer login email: ' + email + '\n\n' +
