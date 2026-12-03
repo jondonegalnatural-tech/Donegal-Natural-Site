@@ -498,7 +498,7 @@ async function updateDashboardSalesmen() {
     try {
         const { data, error } = await supabaseClient
                         .from('salesmen')
-.select('id, first_name, last_name, email, territory, commission, market_commission, price_sheet_status, yearly_sales, monthly_sales, active, notes, mailing_address, assigned_products, last_login_at')
+.select('id, first_name, last_name, email, territory, commission, market_commission, price_sheet_status, yearly_sales, monthly_sales, active, notes, mailing_address, assigned_products, last_login_at, assortment_access')
             .order('last_name', { ascending: true });
 
         if (error) {
@@ -521,6 +521,7 @@ async function updateDashboardSalesmen() {
                 notes: s.notes || '',
                 mailingAddress: s.mailing_address || '',
                 assigned_products: Array.isArray(s.assigned_products) ? s.assigned_products : [],
+                assortmentAccess: s.assortment_access === true,
             }));
         }
     } catch (err) {

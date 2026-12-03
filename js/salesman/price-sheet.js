@@ -256,10 +256,19 @@ async function renderPriceSheet() {
             return;
         }
 
+        const hasNumericPrices = salesmanSheetHasNumericPrices(sheet.prices);
+        const record = await getMySalesmanRecord();
+        const assortmentOnly = !hasNumericPrices ||
+            (record && record.assortmentAccess && String(record.priceSheetStatus || '').toLowerCase() !== 'approved');
+
         if (updatedEl) {
             updatedEl.textContent = sheet.updated_at
                 ? "Last updated: " + new Date(sheet.updated_at).toLocaleString()
                 : "";
+            if (assortmentOnly) {
+                updatedEl.textContent = (updatedEl.textContent ? updatedEl.textContent + ' · ' : '') +
+                    'Full assortment · pricing not approved';
+            }
         }
 
         // Cache for Print / Export
@@ -283,8 +292,16 @@ async function renderPriceSheet() {
         const unmatched = [];
         Object.keys(sheet.prices).forEach(function (name) {
             const p = catalogByName[name];
-            const n = Number(sheet.prices[name]);
-            const priceText = isFinite(n) ? ('$' + n.toFixed(2) + '/ea.') : 'Market';
+            const raw = sheet.prices[name];
+            const n = Number(raw);
+            let priceText = 'Pricing pending';
+            if (!assortmentOnly) {
+                if (raw !== '' && raw != null && isFinite(n)) priceText = '$' + n.toFixed(2) + '/ea.';
+                else priceText = 'Market';
+            } else if (raw !== '' && raw != null && isFinite(n)) {
+                // Should not show priced values while assortment-only / unapproved
+                priceText = 'Pricing pending';
+            }
             const mapped = (typeof brianPackCategories === 'function') ? brianPackCategories(name) : null;
             const cat = (mapped && mapped[0]) || (p && p.category) || '';
             if (cat) {
@@ -696,21 +713,32 @@ async function exportPriceSheetPdf() {
     doc.save(slug + '_Price_Sheet_' + fileStamp + '.pdf');
 }
 
+function salesmanSheetHasNumericPrices(prices) {
+    if (!prices || typeof prices !== 'object') return false;
+    return Object.keys(prices).some(function (name) {
+        const raw = prices[name];
+        if (raw === '' || raw == null) return false;
+        return isFinite(Number(raw));
+    });
+}
+
 async function salesmanHasApprovedPriceSheet() {
     const user = getCurrentUser() || currentUser;
     if (!user) return false;
     const email = (user.email || '').toLowerCase().trim();
     if (!email) return false;
 
-    // Prefer live sheet with actual prices
+    // Prefer live sheet with actual numeric prices (assortment-only null keys do not count)
     try {
         const { data: sheet } = await supabaseClient
             .from('salesman_price_sheets')
             .select('id, prices')
             .eq('salesman_email', email)
             .maybeSingle();
-        if (sheet && sheet.prices && Object.keys(sheet.prices).length > 0) {
-            return true;
+        if (sheet && salesmanSheetHasNumericPrices(sheet.prices)) {
+            const record = await getMySalesmanRecord();
+            const status = (record?.priceSheetStatus || '').toLowerCase().trim();
+            if (status === 'approved') return true;
         }
     } catch (e) {
         // fall through to status check
@@ -753,7 +781,8 @@ async function getMySalesmanRecord() {
                 notes: data.notes || "",
                 quotesSubmitted: data.quotes_submitted || 0,
                 active: data.active !== false,
-                profileId: data.profile_id
+                profileId: data.profile_id,
+                assortmentAccess: data.assortment_access === true
             };
 
             // Also keep localStorage in sync so other code still works
@@ -811,7 +840,8 @@ async function updateInitialSheetTabVisibility() {
         ? String(record.priceSheetStatus).toLowerCase().trim()
         : "";
 
-    // If they already have a price sheet with prices, never show the Initial Sheet tab
+    // If they already have a priced/approved sheet, never show the Initial Sheet tab.
+    // Assortment-only sheets (null prices) still need the Initial Sheet tab.
     let hasApprovedSheet = false;
     if (email) {
         try {
@@ -821,7 +851,7 @@ async function updateInitialSheetTabVisibility() {
                 .eq("salesman_email", email)
                 .maybeSingle();
 
-            if (sheet && sheet.prices && Object.keys(sheet.prices).length > 0) {
+            if (sheet && salesmanSheetHasNumericPrices(sheet.prices) && status === "approved") {
                 hasApprovedSheet = true;
             }
         } catch (e) {
@@ -829,7 +859,7 @@ async function updateInitialSheetTabVisibility() {
         }
     }
 
-    // Show only when status is explicitly required/pending AND they don't already have a sheet
+    // Show only when status is explicitly required/pending AND they don't already have approved pricing
     if ((status === "required" || status === "pending") && !hasApprovedSheet) {
         tabBtn.style.display = "";
     } else {
@@ -848,6 +878,7 @@ async function renderInitialPriceSheet() {
 
     const record = await getMySalesmanRecord();
     const isPending = record && String(record.priceSheetStatus || '').toLowerCase() === 'pending';
+    const hideCatalogPricing = !!(record && record.assortmentAccess);
 
     // If pending, load the existing Pending initialPriceSheet so the salesman can still edit it
     window._pendingInitialProposalId = null;
@@ -914,7 +945,18 @@ async function renderInitialPriceSheet() {
                 <p class="font-semibold text-orange-800">Your initial pricing sheet is pending admin approval.</p>
                 <p class="text-sm text-orange-700 mt-1">
                     You can still edit prices below and update the sheet until an admin reviews it.
-                    New catalog products (if any) appear with catalog defaults.
+                    ${hideCatalogPricing
+                        ? 'Company catalog prices are hidden. Enter your proposed prices for each product.'
+                        : 'New catalog products (if any) appear with catalog defaults.'}
+                </p>
+            </div>
+        `;
+    } else if (hideCatalogPricing) {
+        html += `
+            <div class="bg-[#f8f4eb] border-2 border-[#6B4423] rounded-xl p-4 mb-4">
+                <p class="font-semibold brand-green">Full assortment granted — company pricing hidden</p>
+                <p class="text-sm text-[#6B4423] mt-1">
+                    You can see every active product. Enter your own prices below. Company catalog prices are not shown.
                 </p>
             </div>
         `;
@@ -961,25 +1003,28 @@ async function renderInitialPriceSheet() {
         `;
 
         items.forEach(({ product: p, index }) => {
-            const catalogPrice = p.isMarketPrice ? null : Number(p.unitPrice);
-            const displayCatalog = p.isMarketPrice
-                ? "Market Price"
-                : "$" + Number(p.unitPrice).toFixed(2);
+            const catalogPrice = hideCatalogPricing
+                ? null
+                : (p.isMarketPrice ? null : Number(p.unitPrice));
+            const displayCatalog = hideCatalogPricing
+                ? ''
+                : (p.isMarketPrice
+                    ? "Market Price"
+                    : "$" + Number(p.unitPrice).toFixed(2));
 
-            // Prefer saved draft, otherwise catalog default
+            // Prefer saved draft; otherwise catalog default unless company pricing is hidden
             let startVal = "";
-            if (p.isMarketPrice) {
-                startVal = (window.initialSheetDraftPrices[p.name] != null)
-                    ? Number(window.initialSheetDraftPrices[p.name]).toFixed(2)
-                    : "";
-            } else if (window.initialSheetDraftPrices[p.name] != null) {
+            if (window.initialSheetDraftPrices[p.name] != null) {
                 startVal = Number(window.initialSheetDraftPrices[p.name]).toFixed(2);
-            } else {
+            } else if (!hideCatalogPricing && !p.isMarketPrice) {
                 startVal = Number(p.unitPrice).toFixed(2);
             }
 
             const safeName = p.name.replace(/"/g, "&quot;");
             const safeNameJs = p.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+            const metaLine = hideCatalogPricing
+                ? (p.caseSize || '')
+                : ((p.caseSize || '') + (displayCatalog ? (' · Catalog: ' + displayCatalog) : ''));
 
             html += `
                 <div class="bg-white border border-[#d4b78f] rounded-xl p-3 flex flex-wrap items-center gap-3"
@@ -991,7 +1036,7 @@ async function renderInitialPriceSheet() {
                            checked>
                     <div class="flex-1 min-w-[160px]">
                         <p class="text-sm font-semibold brand-green">${p.name}</p>
-                        <p class="text-xs text-[#6B4423]">${p.caseSize || ""} · Catalog: ${displayCatalog}</p>
+                        <p class="text-xs text-[#6B4423]">${metaLine}</p>
                     </div>
                     <div class="flex items-center gap-2 flex-wrap">
                         <label class="text-xs text-[#6B4423] whitespace-nowrap">Your price</label>
@@ -1013,7 +1058,7 @@ async function renderInitialPriceSheet() {
                             Save
                         </button>
                         <span class="initial-saved-label text-xs text-green-700 font-semibold hidden">Saved</span>
-                        <span class="initial-flag text-xs text-red-600 font-semibold hidden">±5% from catalog</span>
+                        <span class="initial-flag text-xs text-red-600 font-semibold hidden">${hideCatalogPricing ? '' : '±5% from catalog'}</span>
                     </div>
                 </div>
             `;
@@ -1295,6 +1340,7 @@ window.filterInitialPriceSheetList = filterInitialPriceSheetList;
 window.brianExcelSku = brianExcelSku;
 window.exportPriceSheetExcel = exportPriceSheetExcel;
 window.exportPriceSheetPdf = exportPriceSheetPdf;
+window.salesmanSheetHasNumericPrices = salesmanSheetHasNumericPrices;
 window.salesmanHasApprovedPriceSheet = salesmanHasApprovedPriceSheet;
 window.getMySalesmanRecord = getMySalesmanRecord;
 window.updateInitialSheetTabVisibility = updateInitialSheetTabVisibility;
