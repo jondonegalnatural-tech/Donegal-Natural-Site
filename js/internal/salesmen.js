@@ -66,17 +66,29 @@ function showSalesmanDetail(salesmanId = null) {
     const resetSheetBtn = document.getElementById('modal-reset-price-sheet-btn');
 
     const statusRaw = (salesman.priceSheetStatus || '').toLowerCase();
+    const hasAssortment = salesman.assortmentAccess === true;
     let statusLabel = 'Not submitted';
     if (statusRaw === 'approved') statusLabel = 'Approved';
     else if (statusRaw === 'pending' || statusRaw === 'submitted') statusLabel = 'Pending review';
     else if (statusRaw === 'required') statusLabel = 'Required (not yet approved)';
+    if (hasAssortment && statusRaw !== 'approved') {
+        statusLabel = (statusLabel === 'Not submitted' || statusRaw === 'required')
+            ? 'Assortment granted · pricing not approved'
+            : (statusLabel + ' · assortment granted');
+    }
     if (sheetStatusEl) sheetStatusEl.textContent = statusLabel;
 
+    const acceptBtn = document.getElementById('modal-accept-assortment-btn');
     if (viewSheetBtn) viewSheetBtn.classList.add('hidden');
     if (resetSheetBtn) resetSheetBtn.classList.add('hidden');
+    if (acceptBtn) acceptBtn.classList.add('hidden');
     if (sheetCustomersEl) sheetCustomersEl.textContent = '';
 
-    if (statusRaw === 'approved') {
+    if (acceptBtn && !hasAssortment && statusRaw !== 'approved') {
+        acceptBtn.classList.remove('hidden');
+    }
+
+    if (statusRaw === 'approved' || hasAssortment) {
         if (viewSheetBtn) viewSheetBtn.classList.remove('hidden');
         if (resetSheetBtn) resetSheetBtn.classList.remove('hidden');
         // Count customers unlocked under this salesman
@@ -672,7 +684,11 @@ async function openSalesmanPriceSheetModal() {
     const listEl = document.getElementById('price-sheet-modal-list');
     const modal = document.getElementById('salesman-price-sheet-modal');
 
-    if (titleEl) titleEl.textContent = 'Initial Pricing Sheet';
+    if (titleEl) {
+        titleEl.textContent = (salesman.assortmentAccess && String(salesman.priceSheetStatus || '').toLowerCase() !== 'approved')
+            ? 'Salesman Assortment (no pricing)'
+            : 'Initial Pricing Sheet';
+    }
     if (subEl) subEl.textContent = (salesman.name || email) + ' · ' + email;
     if (listEl) listEl.innerHTML = '<p class="text-sm text-[#6B4423]"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</p>';
     if (modal) {
@@ -689,7 +705,7 @@ async function openSalesmanPriceSheetModal() {
 
         if (error) throw error;
 
-        if (!data || !data.prices || typeof data.prices !== 'object') {
+        if (!data || !data.prices || typeof data.prices !== 'object' || !Object.keys(data.prices).length) {
             if (listEl) listEl.innerHTML = '<p class="text-sm text-[#6B4423]">No price sheet found for this salesman.</p>';
             return;
         }
@@ -1794,6 +1810,173 @@ window.exportOpenSalesmanPriceSheetPdf = exportOpenSalesmanPriceSheetPdf;
 window.saveSalesmanPriceSheetOnly = saveSalesmanPriceSheetOnly;
 window.saveSalesmanPriceSheetAndPush = saveSalesmanPriceSheetAndPush;
 
+function salesmanSheetHasPricedItems(prices) {
+    if (!prices || typeof prices !== 'object') return false;
+    return Object.keys(prices).some(function (name) {
+        const raw = prices[name];
+        if (raw === '' || raw == null) return false;
+        const n = Number(raw);
+        return isFinite(n);
+    });
+}
+
+async function buildFullAssortmentPricesWithoutPricing() {
+    const prices = {};
+    try {
+        const { data, error } = await supabaseClient
+            .from('products')
+            .select('name')
+            .eq('active', true)
+            .order('name', { ascending: true });
+        if (error) throw error;
+        (data || []).forEach(function (row) {
+            const name = String((row && row.name) || '').trim();
+            if (name) prices[name] = null;
+        });
+    } catch (err) {
+        console.warn('buildFullAssortmentPricesWithoutPricing products:', err);
+    }
+    if (!Object.keys(prices).length && typeof PRODUCT_CATALOG !== 'undefined') {
+        (PRODUCT_CATALOG || []).forEach(function (p) {
+            const name = String((p && p.name) || '').trim();
+            if (name) prices[name] = null;
+        });
+    }
+    return prices;
+}
+
+async function seedSalesmanAssortmentWithoutPricing(salesman) {
+    const email = String((salesman && salesman.email) || '').toLowerCase().trim();
+    if (!email) throw new Error('No salesman email on file.');
+    const name = salesman.name
+        || [salesman.firstName, salesman.lastName].filter(Boolean).join(' ')
+        || email;
+    const prices = await buildFullAssortmentPricesWithoutPricing();
+    if (!Object.keys(prices).length) {
+        throw new Error('No active products found to seed the assortment.');
+    }
+
+    const { data: existing, error: loadErr } = await supabaseClient
+        .from('salesman_price_sheets')
+        .select('id, prices')
+        .eq('salesman_email', email)
+        .maybeSingle();
+    if (loadErr) throw loadErr;
+
+    // Keep any already-set numeric prices; fill missing assortment keys without prices.
+    const nextPrices = {};
+    if (existing && existing.prices && typeof existing.prices === 'object') {
+        Object.keys(existing.prices).forEach(function (key) {
+            const raw = existing.prices[key];
+            if (raw === '' || raw == null) {
+                nextPrices[key] = null;
+                return;
+            }
+            const n = Number(raw);
+            nextPrices[key] = isFinite(n) ? n : null;
+        });
+    }
+    Object.keys(prices).forEach(function (key) {
+        if (!Object.prototype.hasOwnProperty.call(nextPrices, key)) {
+            nextPrices[key] = null;
+        }
+    });
+
+    if (existing && existing.id) {
+        const { error } = await supabaseClient
+            .from('salesman_price_sheets')
+            .update({
+                prices: nextPrices,
+                salesman_name: name,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', existing.id);
+        if (error) throw error;
+    } else {
+        const { error } = await supabaseClient
+            .from('salesman_price_sheets')
+            .insert({
+                salesman_email: email,
+                salesman_name: name,
+                prices: nextPrices
+            });
+        if (error) throw error;
+    }
+
+    if (salesman.id) {
+        const { error: statusErr } = await supabaseClient
+            .from('salesmen')
+            .update({
+                assortment_access: true,
+                active: true,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', salesman.id);
+        if (statusErr) throw statusErr;
+    }
+
+    salesman.assortmentAccess = true;
+    salesman.active = true;
+    return Object.keys(nextPrices).length;
+}
+
+async function acceptSalesmanAssortmentWithoutPricing() {
+    const detailModal = document.getElementById('salesman-modal');
+    const salesmanId = detailModal?.dataset?.salesmanId;
+    const salesman = salesmanId
+        ? salesmen.find(s => String(s.id) === String(salesmanId))
+        : null;
+
+    if (!salesman || !(salesman.email || '').trim()) {
+        alert('No salesman email on file — cannot accept assortment access.');
+        return;
+    }
+    if (String(salesman.priceSheetStatus || '').toLowerCase() === 'approved') {
+        alert('This salesman already has approved pricing. Use View / Edit Sheet instead.');
+        return;
+    }
+    if (salesman.assortmentAccess === true) {
+        alert('This salesman already has full assortment access without pricing.');
+        return;
+    }
+
+    const name = salesman.name
+        || [salesman.firstName, salesman.lastName].filter(Boolean).join(' ')
+        || salesman.email;
+    if (!confirm(
+        'Accept ' + name + ' with the full company assortment, without pricing?\n\n' +
+        '• Seeds their salesman sheet with every active product\n' +
+        '• Does NOT copy company / catalog prices\n' +
+        '• Pricing stays locked until an initial sheet is approved\n' +
+        '• Customer price unlock is unchanged until pricing is approved'
+    )) return;
+
+    const btn = document.getElementById('modal-accept-assortment-btn');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Accepting…';
+    }
+    try {
+        const count = await seedSalesmanAssortmentWithoutPricing(salesman);
+        alert(
+            'Accepted ' + name + '.\n' +
+            count + ' product(s) on their assortment sheet.\n' +
+            'No company prices were copied. Pricing remains unapproved.'
+        );
+        if (typeof showSalesmanDetail === 'function') showSalesmanDetail(salesmanId);
+        if (typeof renderSalesmen === 'function') renderSalesmen();
+        if (typeof updateDashboardSalesmen === 'function') updateDashboardSalesmen();
+    } catch (err) {
+        console.error('acceptSalesmanAssortmentWithoutPricing:', err);
+        alert('Could not accept salesman assortment.\n' + (err.message || ''));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-check mr-1"></i> Accept — full assortment, no pricing';
+        }
+    }
+}
+
 // Salesman edit, reset, and build-price-sheet tools.
 async function resetSalesmanPriceSheet() {
     const detailModal = document.getElementById('salesman-modal');
@@ -1831,10 +2014,14 @@ async function resetSalesmanPriceSheet() {
             .eq('salesman_email', email);
         if (delErr) throw delErr;
 
-        // 2. Set salesman status back to required
+        // 2. Set salesman status back to required + clear assortment grant
         const { error: statusErr } = await supabaseClient
             .from('salesmen')
-            .update({ price_sheet_status: 'required' })
+            .update({
+                price_sheet_status: 'required',
+                assortment_access: false,
+                updated_at: new Date().toISOString()
+            })
             .eq('id', salesmanId);
         if (statusErr) throw statusErr;
 
@@ -1847,6 +2034,7 @@ async function resetSalesmanPriceSheet() {
 
         // Update local cache
         salesman.priceSheetStatus = 'required';
+        salesman.assortmentAccess = false;
 
         alert('Price sheet reset for ' + name + '.\nCustomers under this salesman are locked again until pricing is re-approved.');
 
@@ -2883,11 +3071,13 @@ function showAddSalesmanModal() {
     const territoryEl = document.getElementById('new-salesman-territory');
     const commissionEl = document.getElementById('new-salesman-commission');
     const activeEl = document.getElementById('new-salesman-active');
+    const assortmentEl = document.getElementById('new-salesman-assortment-access');
 
     if (nameEl) nameEl.value = '';
     if (territoryEl) territoryEl.value = '';
     if (commissionEl) commissionEl.value = '8';
     if (activeEl) activeEl.checked = true;
+    if (assortmentEl) assortmentEl.checked = true;
 
     modal.classList.remove('hidden');
     if (nameEl) nameEl.focus();
@@ -2974,6 +3164,9 @@ async function addNewSalesman(e) {
             );
         }
 
+        const grantAssortment = !!(document.getElementById('new-salesman-assortment-access') &&
+            document.getElementById('new-salesman-assortment-access').checked);
+
         const row = {
             first_name: firstName,
             last_name: lastName,
@@ -2985,7 +3178,8 @@ async function addNewSalesman(e) {
             yearly_sales: 0,
             monthly_sales: 0,
             active: true,
-            mailing_address: mailingAddress || null
+            mailing_address: mailingAddress || null,
+            assortment_access: grantAssortment
         };
 
         let { data, error } = await supabaseClient
@@ -3004,7 +3198,8 @@ async function addNewSalesman(e) {
                     commission: commission,
                     market_commission: marketCommission,
                     mailing_address: mailingAddress || null,
-                    active: true
+                    active: true,
+                    assortment_access: grantAssortment
                 })
                 .ilike('email', email)
                 .select()
@@ -3018,13 +3213,30 @@ async function addNewSalesman(e) {
             throw new Error("Login was created, but saving the salesman row failed.\n" + error.message);
         }
 
+        let assortmentLine = '';
+        if (grantAssortment && data) {
+            try {
+                const seeded = await seedSalesmanAssortmentWithoutPricing({
+                    id: data.id,
+                    email: email,
+                    firstName: firstName,
+                    lastName: lastName,
+                    name: fullName
+                });
+                assortmentLine = '\nFull assortment granted without pricing (' + seeded + ' products).';
+            } catch (seedErr) {
+                console.error('assortment seed on add:', seedErr);
+                assortmentLine = '\nAssortment seed failed: ' + (seedErr.message || 'unknown error');
+            }
+        }
+
         const emailOk = fnData && fnData.email_sent === true;
         const emailFailReason = (fnData && fnData.email_error) ? String(fnData.email_error) : '';
         const returnedTemp = (fnData && fnData.temp_password) ? String(fnData.temp_password) : '';
 
         alert(
             'Salesman ' + firstName + ' ' + lastName + ' has been added.\n' +
-            'Login account created.\n\n' +
+            'Login account created.' + assortmentLine + '\n\n' +
             (emailOk
                 ? 'Credentials email was sent to the salesman.\nThey must change the password on first login.'
                 : ('Credentials email was NOT sent.\n' +
@@ -3093,6 +3305,10 @@ function saveNewSalesman(event) {
     alert('Salesman added: ' + newSalesman.name);
 }
 
+window.salesmanSheetHasPricedItems = salesmanSheetHasPricedItems;
+window.buildFullAssortmentPricesWithoutPricing = buildFullAssortmentPricesWithoutPricing;
+window.seedSalesmanAssortmentWithoutPricing = seedSalesmanAssortmentWithoutPricing;
+window.acceptSalesmanAssortmentWithoutPricing = acceptSalesmanAssortmentWithoutPricing;
 window.resetSalesmanPriceSheet = resetSalesmanPriceSheet;
 window.hideSalesmanModal = hideSalesmanModal;
 window.hideEditSalesmanModal = hideEditSalesmanModal;
@@ -3912,7 +4128,7 @@ async function loadSalesmen() {
     try {
         const { data, error } = await supabaseClient
             .from('salesmen')
-.select('id, first_name, last_name, email, territory, commission, market_commission, price_sheet_status, yearly_sales, monthly_sales, active, notes, mailing_address, assigned_products, last_login_at')
+.select('id, first_name, last_name, email, territory, commission, market_commission, price_sheet_status, yearly_sales, monthly_sales, active, notes, mailing_address, assigned_products, last_login_at, assortment_access')
             .order('last_name', { ascending: true });
 
         if (error) throw error;
@@ -3934,6 +4150,7 @@ async function loadSalesmen() {
             mailingAddress: s.mailing_address || '',
             assigned_products: Array.isArray(s.assigned_products) ? s.assigned_products : [],
             lastLoginAt: s.last_login_at || null,
+            assortmentAccess: s.assortment_access === true,
         }));
     } catch (err) {
         console.error('loadSalesmen error:', err);

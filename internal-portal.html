@@ -2114,6 +2114,11 @@ body { background: #f8f1e9; }
                 <p class="text-lg font-semibold brand-green mb-3" id="modal-price-sheet-status">—</p>
                 <p class="text-xs text-[#6B4423] mb-3" id="modal-price-sheet-customers"></p>
                 <div class="flex flex-wrap gap-2">
+                    <button type="button" id="modal-accept-assortment-btn"
+                            onclick="acceptSalesmanAssortmentWithoutPricing()"
+                            class="hidden px-4 py-2 text-sm bg-[#1E4D2B] text-[#d4b78f] rounded-xl hover:bg-[#254a2f] font-semibold">
+                        <i class="fas fa-check mr-1"></i> Accept — full assortment, no pricing
+                    </button>
                     <button type="button" id="modal-view-price-sheet-btn"
                             onclick="openSalesmanPriceSheetModal()"
                             class="hidden px-4 py-2 text-sm bg-[#1E4D2B] text-[#d4b78f] rounded-xl hover:bg-[#254a2f] font-semibold">
@@ -2871,6 +2876,14 @@ body { background: #f8f1e9; }
                     <input type="number" id="new-market-commission" value="3" step="0.5"
                            class="w-full border-2 border-[#6B4423] rounded-xl px-4 py-2">
                 </div>
+
+                <label class="flex items-start gap-2 text-sm text-[#6B4423] cursor-pointer">
+                    <input type="checkbox" id="new-salesman-assortment-access" class="mt-1" checked>
+                    <span>
+                        <span class="font-semibold">Accept with full assortment, no pricing</span>
+                        <span class="block text-xs">Seeds their sheet with every active company product. Company prices are not copied; pricing stays locked until approved.</span>
+                    </span>
+                </label>
             </div>
 
             <div class="mt-8 flex justify-end gap-3">
