@@ -594,7 +594,32 @@ async function confirmInquiryApproval() {
         return c.name || c.company || c.id;
     }).filter(Boolean).join(', ');
 
-    if (existingCustomer) {
+    // Inactive (or otherwise not Active/Approved) store → reactivate + issue temp password email
+    const existingIsInactive = !!(existingCustomer && (
+        typeof isCustomerEnabled === 'function'
+            ? !isCustomerEnabled(existingCustomer.status)
+            : (function () {
+                const s = String(existingCustomer.status || '').toLowerCase();
+                return s !== 'active' && s !== 'approved';
+            })()
+    ));
+    const shouldIssueCredentials = !loginExists || existingIsInactive;
+
+    if (existingCustomer && existingIsInactive) {
+        if (!confirm(
+            'This email already has this store (' +
+            ([existingCustomer.name, existingCustomer.company].filter(Boolean).join(' / ') || email) +
+            ').\n' +
+            'Current status: ' + (existingCustomer.status || '—') + '\n\n' +
+            'Approve will reactivate this store (set to Active).\n' +
+            'A temporary password will be emailed to ' + email + ' (same as a new account).\n' +
+            'Their current password will stop working.\n' +
+            'Commission stays, or transfers from the assigned salesman.\n\n' +
+            'OK to reactivate and email credentials?'
+        )) {
+            return;
+        }
+    } else if (existingCustomer) {
         if (!confirm(
             'This email already has this store (' +
             ([existingCustomer.name, existingCustomer.company].filter(Boolean).join(' / ') || email) +
@@ -651,7 +676,8 @@ async function confirmInquiryApproval() {
 
         let fnData = { email_sent: false, skipped: true };
 
-        if (!loginExists) {
+        // New login, or reactivate inactive store: create/reset auth + email temp password
+        if (shouldIssueCredentials) {
             const fnUrl = SUPABASE_URL + '/functions/v1/create-customer-user';
             const fnRes = await fetch(fnUrl, {
                 method: 'POST',
@@ -766,7 +792,11 @@ async function confirmInquiryApproval() {
             require_payment_method: !!(document.getElementById('ia-require-payment') && document.getElementById('ia-require-payment').checked)
         };
 
-        if (loginExists) {
+        if (existingIsInactive) {
+            // Treat reactivation like a new account for login/onboarding
+            customerPayload.password_changed = false;
+            customerPayload.onboarding_complete = false;
+        } else if (loginExists) {
             customerPayload.password_changed = true;
             if (!existingCustomer) {
                 customerPayload.onboarding_complete = false;
@@ -801,15 +831,17 @@ async function confirmInquiryApproval() {
                 require_payment_method: customerPayload.require_payment_method,
                 updated_at: new Date().toISOString()
             };
-            if (!loginExists) {
+            if (!loginExists || existingIsInactive) {
                 updateFields.onboarding_complete = false;
                 updateFields.password_changed = false;
                 updateFields.last_login_at = null;
-                updateFields.payment_method = null;
-                updateFields.payment_method_status = null;
-                updateFields.pricing_approved_at = null;
-                updateFields.pricing_approved_by = null;
-                updateFields.territory = null;
+                if (!loginExists) {
+                    updateFields.payment_method = null;
+                    updateFields.payment_method_status = null;
+                    updateFields.pricing_approved_at = null;
+                    updateFields.pricing_approved_by = null;
+                    updateFields.territory = null;
+                }
             }
             const { error: updError } = await supabaseClient
                 .from('customers')
@@ -894,7 +926,7 @@ async function confirmInquiryApproval() {
         const emailOk = fnData && fnData.email_sent === true;
         const emailFailReason = (fnData && fnData.email_error) ? String(fnData.email_error) : '';
 
-        if (!loginExists && typeof logPortalEmail === 'function') {
+        if (shouldIssueCredentials && typeof logPortalEmail === 'function') {
             await logPortalEmail({
                 email_type: 'credentials',
                 status: emailOk ? 'sent' : 'failed',
@@ -912,11 +944,31 @@ async function confirmInquiryApproval() {
                 action: 'approve',
                 entityType: 'inquiry',
                 entityLabel: company || name || email,
-                summary: loginExists ? 'Existing login' : 'New customer created',
-                details: { salesman: salesmanName || '', loginExists: !!loginExists }
+                summary: existingIsInactive
+                    ? 'Inactive store reactivated + credentials emailed'
+                    : (loginExists ? 'Existing login' : 'New customer created'),
+                details: {
+                    salesman: salesmanName || '',
+                    loginExists: !!loginExists,
+                    reactivated: !!existingIsInactive,
+                    credentialsIssued: !!shouldIssueCredentials
+                }
             });
         }
-        if (loginExists) {
+        if (existingIsInactive) {
+            alert(
+                'Inquiry approved.\n' +
+                'Inactive store reactivated.\n' +
+                'Status set to Active.\n' +
+                (salesmanId ? 'Assigned to: ' + salesmanName : 'No salesman assigned (you can assign later)') + '\n\n' +
+                'Customer login email: ' + email + '\n\n' +
+                (emailOk
+                    ? 'Temporary password emailed. They must change it on first login.'
+                    : ('Credentials email was NOT sent.\n' +
+                       (emailFailReason ? ('Reason: ' + emailFailReason + '\n') : '') +
+                       'Use Resend credentials on the customer card, or password recovery.'))
+            );
+        } else if (loginExists) {
             alert(
                 'Inquiry approved.\n' +
                 (existingCustomer
