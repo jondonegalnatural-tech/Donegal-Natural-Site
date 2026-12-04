@@ -555,7 +555,8 @@ async function approvePriceProposal(id) {
             alert('Customer pricing approved and unlocked.');
             await updatePriceProposalsBadge();
             hidePriceProposalsPanel();
-            if (typeof loadCustomers === 'function') loadCustomers();
+            if (typeof loadCustomers === 'function') await loadCustomers();
+            if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
             return; // IMPORTANT – do not fall into the salesman path
         }
         // ========== END CUSTOMER PRICING PATH ==========

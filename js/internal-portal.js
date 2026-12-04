@@ -237,6 +237,8 @@ window.onload = async function() {
     if (typeof updateDashboardAchCounts === 'function') updateDashboardAchCounts();
     if (typeof updateInquiryStats === 'function') updateInquiryStats();
     if (typeof checkOosDueAlerts === 'function') checkOosDueAlerts();
+    if (typeof updateNeedsPricingDashboardPreview === 'function') updateNeedsPricingDashboardPreview();
+    if (typeof scheduleOverduePricingReminders === 'function') scheduleOverduePricingReminders();
 };
 
 
@@ -322,6 +324,11 @@ if (typeof updateCustomerApprovalsBadge === 'function') {
 // Also keep Price Proposals badge in sync
 if (typeof updatePriceProposalsBadge === 'function') {
     setTimeout(updatePriceProposalsBadge, 500);
+}
+
+// Customers waiting on pricing approval
+if (typeof updateNeedsPricingBadge === 'function') {
+    setTimeout(updateNeedsPricingBadge, 600);
 }
 
 if (typeof loadUser === 'function') {
