@@ -544,6 +544,11 @@ body { background: #f8f1e9; }
                         <span id="needs-pricing-badge"
                               class="hidden bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
                     </button>
+                    <div id="needs-pricing-dash-preview"
+                         onclick="event.stopPropagation(); showNeedsPricingPanel();"
+                         class="rounded-xl border border-[#d4b78f] bg-[#f8f4eb] px-3 py-2 mb-1 cursor-pointer hover:bg-[#f3ebdc] transition">
+                        <p class="text-xs text-[#6B4423]">Loading pricing queue…</p>
+                    </div>
 
                 </div>
 
@@ -1818,9 +1823,9 @@ body { background: #f8f1e9; }
                             </tr>
                             <tr class="border-t border-[#d4b78f]">
                                 <td class="p-3 font-semibold">Pricing approval reminder</td>
-                                <td class="p-3">Assigned store still locked (mass assign / reassign without approved sheet), or admin clicks Remind on Needs Pricing Approval</td>
+                                <td class="p-3">Assigned store still locked (mass assign / reassign), admin Remind button, or automatic 12h / 24h overdue check when Internal portal is open</td>
                                 <td class="p-3">That salesman</td>
-                                <td class="p-3">Edge Function <span class="font-mono text-xs">send-customer-email</span> · logged as <span class="font-mono text-xs">pricing_reminder</span></td>
+                                <td class="p-3">Edge Function <span class="font-mono text-xs">send-customer-email</span> · logged as <span class="font-mono text-xs">pricing_reminder</span> / <span class="font-mono text-xs">pricing_reminder_12h</span> / <span class="font-mono text-xs">pricing_reminder_24h</span></td>
                                 <td class="p-3 font-semibold text-green-800">On</td>
                             </tr>
                             <tr class="border-t border-[#d4b78f] bg-[#f8f4eb]">
@@ -3389,6 +3394,7 @@ body { background: #f8f1e9; }
                 <h2 class="text-2xl font-bold brand-green">Needs Pricing Approval</h2>
                 <p class="text-sm text-[#6B4423] mt-1">
                     Assigned stores that cannot see prices until a salesman (or admin) unlocks them.
+                    Salesmen are emailed automatically at 12 hours and again at 24 hours if still locked.
                 </p>
             </div>
             <button type="button" onclick="hideNeedsPricingPanel()"

@@ -8,7 +8,7 @@ async function loadCustomers() {
     try {
         const { data, error } = await supabaseClient
             .from('customers')
-            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
+            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
             .order('created_at', { ascending: false });
 
         if (error) {
@@ -40,6 +40,8 @@ async function loadCustomers() {
                 onboarding_complete: !!c.onboarding_complete,
                 pricingApprovedAt: c.pricing_approved_at || null,
                 pricingApprovedBy: c.pricing_approved_by || null,
+                pricingReminder12hAt: c.pricing_reminder_12h_at || null,
+                pricingReminder24hAt: c.pricing_reminder_24h_at || null,
                 assignedAt: c.assigned_at || null,
                 lastLoginAt: c.last_login_at || null,
                 salesmanCommissionPercent: c.salesman_commission_percent != null && c.salesman_commission_percent !== ''
@@ -61,6 +63,8 @@ async function loadCustomers() {
     renderCustomers();
     if (typeof updateEstimatedSpendCard === 'function') updateEstimatedSpendCard();
     if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
+    if (typeof updateNeedsPricingDashboardPreview === 'function') updateNeedsPricingDashboardPreview();
+    if (typeof scheduleOverduePricingReminders === 'function') scheduleOverduePricingReminders();
 }
 
 function salesmanHasApprovedSheet(email) {
@@ -1629,7 +1633,9 @@ async function revokeCustomerPricingAccess() {
             .from('customers')
             .update({
                 pricing_approved_at: null,
-                pricing_approved_by: null
+                pricing_approved_by: null,
+                pricing_reminder_12h_at: null,
+                pricing_reminder_24h_at: null
             })
             .eq('id', customerId);
 
@@ -2861,12 +2867,44 @@ function groupCustomersNeedingPricingBySalesman(rows) {
     });
 }
 
-function waitingDaysForCustomer(customer) {
+function waitingSinceForCustomer(customer) {
     const raw = customer && (customer.assignedAt || customer.assigned_at || customer.createdAt || customer.created_at);
     if (!raw) return null;
     const from = new Date(raw);
     if (isNaN(from.getTime())) return null;
-    return Math.max(0, Math.floor((Date.now() - from.getTime()) / (1000 * 60 * 60 * 24)));
+    return from;
+}
+
+function waitingHoursForCustomer(customer) {
+    const from = waitingSinceForCustomer(customer);
+    if (!from) return null;
+    return Math.max(0, (Date.now() - from.getTime()) / (1000 * 60 * 60));
+}
+
+function waitingDaysForCustomer(customer) {
+    const hours = waitingHoursForCustomer(customer);
+    if (hours == null) return null;
+    return Math.floor(hours / 24);
+}
+
+function waitingLabelForCustomer(customer) {
+    const hours = waitingHoursForCustomer(customer);
+    if (hours == null) return 'Waiting';
+    if (hours < 24) {
+        const rounded = Math.max(1, Math.floor(hours));
+        return 'Waiting ' + rounded + ' hour' + (rounded === 1 ? '' : 's');
+    }
+    const days = Math.floor(hours / 24);
+    return 'Waiting ' + days + ' day' + (days === 1 ? '' : 's');
+}
+
+function overduePricingTierForCustomer(customer) {
+    const hours = waitingHoursForCustomer(customer);
+    if (hours == null) return { overdue12: false, overdue24: false };
+    return {
+        overdue12: hours >= 12,
+        overdue24: hours >= 24
+    };
 }
 
 async function updateNeedsPricingBadge() {
@@ -2884,6 +2922,36 @@ async function updateNeedsPricingBadge() {
     } else {
         badge.classList.add('hidden');
     }
+    updateNeedsPricingDashboardPreview();
+}
+
+function updateNeedsPricingDashboardPreview() {
+    const box = document.getElementById('needs-pricing-dash-preview');
+    if (!box) return;
+    const pending = getCustomersNeedingPricing();
+    if (!pending.length) {
+        box.innerHTML = '<p class="text-xs text-[#6B4423]">No stores waiting on pricing.</p>';
+        return;
+    }
+    const top = pending.slice(0, 5);
+    box.innerHTML = top.map(function (c) {
+        const store = c.company || c.name || 'Store';
+        const salesman = resolveSalesmanDisplayName(c.salesmanEmail || c.salesman_email);
+        const tiers = overduePricingTierForCustomer(c);
+        const urgency = tiers.overdue24
+            ? 'text-red-700'
+            : (tiers.overdue12 ? 'text-orange-700' : 'text-[#6B4423]');
+        return (
+            '<div class="flex justify-between gap-2 text-xs">' +
+            '<span class="font-semibold brand-green truncate">' + escapeHtml(store) + '</span>' +
+            '<span class="' + urgency + ' whitespace-nowrap">' + escapeHtml(waitingLabelForCustomer(c)) + '</span>' +
+            '</div>' +
+            '<p class="text-[11px] text-[#6B4423] mb-1.5 truncate">' + escapeHtml(salesman || c.salesmanEmail || '') + '</p>'
+        );
+    }).join('') +
+        (pending.length > 5
+            ? ('<p class="text-[11px] text-[#6B4423] mt-1">+' + (pending.length - 5) + ' more — open full list</p>')
+            : '');
 }
 
 function hideNeedsPricingPanel() {
@@ -2923,10 +2991,22 @@ async function showNeedsPricingPanel() {
         const rowsHtml = group.customers.map(function (c) {
             const store = c.company || c.name || 'Store';
             const contact = c.name && c.company && c.name !== c.company ? c.name : '';
-            const waitDays = waitingDaysForCustomer(c);
-            const waitLabel = waitDays == null
-                ? 'Waiting'
-                : ('Waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+            const waitLabel = waitingLabelForCustomer(c);
+            const tiers = overduePricingTierForCustomer(c);
+            const waitClass = tiers.overdue24
+                ? 'text-red-700'
+                : (tiers.overdue12 ? 'text-orange-700' : 'text-[#6B4423]');
+            const milestoneBadges =
+                (tiers.overdue24
+                    ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-800 mr-1">24h+</span>'
+                    : (tiers.overdue12
+                        ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-orange-100 text-orange-800 mr-1">12h+</span>'
+                        : '')) +
+                (c.pricingReminder24hAt || c.pricing_reminder_24h_at
+                    ? '<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-[#f8f4eb] text-[#6B4423] mr-1">24h emailed</span>'
+                    : (c.pricingReminder12hAt || c.pricing_reminder_12h_at
+                        ? '<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-[#f8f4eb] text-[#6B4423] mr-1">12h emailed</span>'
+                        : ''));
             const safeId = String(c.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             return (
@@ -2936,7 +3016,8 @@ async function showNeedsPricingPanel() {
                 '<p class="font-semibold brand-green">' + escapeHtml(store) + '</p>' +
                 (contact ? ('<p class="text-xs text-[#6B4423]">' + escapeHtml(contact) + '</p>') : '') +
                 (c.email ? ('<p class="text-xs text-[#6B4423]">' + escapeHtml(c.email) + '</p>') : '') +
-                '<p class="text-xs text-orange-700 font-semibold mt-1">' + escapeHtml(waitLabel) + '</p>' +
+                '<p class="text-xs font-semibold mt-1 ' + waitClass + '">' + escapeHtml(waitLabel) + '</p>' +
+                (milestoneBadges ? ('<div class="mt-1">' + milestoneBadges + '</div>') : '') +
                 '</div>' +
                 '<div class="flex flex-col gap-2">' +
                 '<button type="button" onclick="openNeedsPricingCustomer(\'' + safeId + '\', \'' + safeName + '\')" ' +
@@ -3027,30 +3108,51 @@ async function notifySalesmanNeedsPricing(opts) {
     const salesmanName = (opts && opts.salesmanName) || resolveSalesmanDisplayName(to) || 'there';
     const customers = Array.isArray(opts && opts.customers) ? opts.customers : [];
     if (!customers.length) return { ok: false, reason: 'no customers' };
+    const milestone = String((opts && opts.milestone) || '').toLowerCase(); // '', '12h', '24h'
+    const emailType = milestone === '24h'
+        ? 'pricing_reminder_24h'
+        : (milestone === '12h' ? 'pricing_reminder_12h' : 'pricing_reminder');
 
     const storeLines = customers.map(function (c) {
         const store = c.company || c.name || 'Store';
         const contact = c.name && c.company && c.name !== c.company ? (' · ' + c.name) : '';
-        const waitDays = waitingDaysForCustomer(c);
-        const wait = waitDays == null ? '' : (' · waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+        const wait = ' · ' + waitingLabelForCustomer(c).toLowerCase();
         return store + contact + wait;
     });
     const storeHtml = customers.map(function (c) {
         const store = c.company || c.name || 'Store';
         const contact = c.name && c.company && c.name !== c.company ? (' · ' + c.name) : '';
-        const waitDays = waitingDaysForCustomer(c);
-        const wait = waitDays == null ? '' : (' · waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+        const wait = ' · ' + waitingLabelForCustomer(c).toLowerCase();
         return '<li>' + escapeHtml(store + contact + wait) + '</li>';
     }).join('');
 
     const count = customers.length;
-    const subject = count === 1
-        ? ('Pricing approval needed: ' + (customers[0].company || customers[0].name || 'store'))
-        : (count + ' stores need pricing approval');
+    let subject;
+    let introText;
+    if (milestone === '24h') {
+        subject = count === 1
+            ? ('24-hour pricing reminder: ' + (customers[0].company || customers[0].name || 'store'))
+            : ('24-hour pricing reminder: ' + count + ' stores still locked');
+        introText = 'This is a 24-hour reminder. The following assigned store' +
+            (count === 1 ? ' is' : 's are') +
+            ' still waiting for pricing approval:';
+    } else if (milestone === '12h') {
+        subject = count === 1
+            ? ('12-hour pricing reminder: ' + (customers[0].company || customers[0].name || 'store'))
+            : ('12-hour pricing reminder: ' + count + ' stores still locked');
+        introText = 'This is a 12-hour reminder. The following assigned store' +
+            (count === 1 ? ' is' : 's are') +
+            ' still waiting for pricing approval:';
+    } else {
+        subject = count === 1
+            ? ('Pricing approval needed: ' + (customers[0].company || customers[0].name || 'store'))
+            : (count + ' stores need pricing approval');
+        introText = 'The following assigned store' + (count === 1 ? '' : 's') +
+            ' still need pricing approval before they can see rates:';
+    }
     const text =
         'Hello ' + salesmanName + ',\n\n' +
-        'The following assigned store' + (count === 1 ? '' : 's') +
-        ' still need pricing approval before they can see rates:\n\n' +
+        introText + '\n\n' +
         storeLines.map(function (line) { return '• ' + line; }).join('\n') +
         '\n\nOpen the salesman portal, open each store, and approve pricing.\n' +
         'https://www.donegalnaturaldogtreats.com/login-portal.html\n\n' +
@@ -3060,8 +3162,7 @@ async function notifySalesmanNeedsPricing(opts) {
         '<div style="font-family:Arial,sans-serif;color:#3b2a1a;line-height:1.5">' +
         '<p style="font-size:16px;font-weight:700;color:#1E4D2B;margin:0 0 12px">Donegal Natural Dog Treats</p>' +
         '<p>Hello ' + escapeHtml(salesmanName) + ',</p>' +
-        '<p>The following assigned store' + (count === 1 ? '' : 's') +
-        ' still need pricing approval before they can see rates:</p>' +
+        '<p>' + escapeHtml(introText) + '</p>' +
         '<ul>' + storeHtml + '</ul>' +
         '<p>Open the salesman portal, open each store, and approve pricing.<br>' +
         '<a href="https://www.donegalnaturaldogtreats.com/login-portal.html">Wholesale login</a></p>' +
@@ -3080,7 +3181,7 @@ async function notifySalesmanNeedsPricing(opts) {
         const ok = fnRes.ok && !(fnData && fnData.error);
         if (typeof logPortalEmail === 'function') {
             await logPortalEmail({
-                email_type: 'pricing_reminder',
+                email_type: emailType,
                 status: ok ? 'sent' : 'failed',
                 to_email: to,
                 to_name: salesmanName,
@@ -3095,7 +3196,7 @@ async function notifySalesmanNeedsPricing(opts) {
         console.warn('pricing reminder email:', err && err.message ? err.message : err);
         if (typeof logPortalEmail === 'function') {
             await logPortalEmail({
-                email_type: 'pricing_reminder',
+                email_type: emailType,
                 status: 'failed',
                 to_email: to,
                 to_name: salesmanName,
@@ -3106,6 +3207,150 @@ async function notifySalesmanNeedsPricing(opts) {
             });
         }
         return { ok: false, error: (err && err.message) || String(err) };
+    }
+}
+
+let overduePricingRemindersRunning = false;
+let overduePricingRemindersTimer = null;
+let overduePricingRemindersLastRun = 0;
+
+function scheduleOverduePricingReminders() {
+    // Debounce bursty loadCustomers calls; run soon, then again hourly while the portal stays open
+    if (overduePricingRemindersTimer) clearTimeout(overduePricingRemindersTimer);
+    overduePricingRemindersTimer = setTimeout(function () {
+        processOverduePricingReminders();
+    }, 1500);
+    if (!window.__needsPricingReminderInterval) {
+        window.__needsPricingReminderInterval = setInterval(function () {
+            processOverduePricingReminders();
+        }, 60 * 60 * 1000);
+    }
+}
+
+async function stampPricingReminderMilestone(customerIds, milestone) {
+    const ids = (customerIds || []).filter(Boolean);
+    if (!ids.length) return;
+    const field = milestone === '24h' ? 'pricing_reminder_24h_at' : 'pricing_reminder_12h_at';
+    const now = new Date().toISOString();
+    const payload = { updated_at: now };
+    payload[field] = now;
+    const { error } = await supabaseClient
+        .from('customers')
+        .update(payload)
+        .in('id', ids);
+    if (error) throw error;
+    (allCustomers || []).forEach(function (c) {
+        if (ids.indexOf(c.id) === -1) return;
+        if (milestone === '24h') c.pricingReminder24hAt = now;
+        else c.pricingReminder12hAt = now;
+    });
+}
+
+async function processOverduePricingReminders() {
+    if (overduePricingRemindersRunning) return { skipped: true, reason: 'in_flight' };
+    const now = Date.now();
+    if (now - overduePricingRemindersLastRun < 60 * 1000) {
+        return { skipped: true, reason: 'throttled' };
+    }
+    overduePricingRemindersRunning = true;
+    overduePricingRemindersLastRun = now;
+    try {
+        // Prefer the edge function (handles SMTP + stamping + email_log in one place)
+        try {
+            const fnRes = await fetch(SUPABASE_URL + '/functions/v1/pricing-approval-reminders', {
+                method: 'POST',
+                headers: await getEdgeFunctionHeaders()
+            });
+            const fnText = await fnRes.text();
+            let fnData = null;
+            try { fnData = JSON.parse(fnText); } catch (e) { fnData = { error: fnText || 'Empty response' }; }
+            if (fnRes.ok && fnData && fnData.ok) {
+                if (typeof loadCustomers === 'function') {
+                    // Refresh stamps/badges after server-side sends
+                    await loadCustomers();
+                } else if (typeof updateNeedsPricingDashboardPreview === 'function') {
+                    updateNeedsPricingDashboardPreview();
+                }
+                return {
+                    sent: Number(fnData.sent) || 0,
+                    failed: Number(fnData.failed) || 0,
+                    due12: Number(fnData.due12) || 0,
+                    due24: Number(fnData.due24) || 0,
+                    via: 'edge'
+                };
+            }
+            console.warn('pricing-approval-reminders edge fallback:', (fnData && fnData.error) || ('HTTP ' + fnRes.status));
+        } catch (edgeErr) {
+            console.warn('pricing-approval-reminders edge error:', edgeErr && edgeErr.message ? edgeErr.message : edgeErr);
+        }
+
+        if ((!customersLoadedAt || customersLoadedAt <= 0) && typeof loadCustomers === 'function') {
+            await loadCustomers();
+        }
+        if ((!salesmen || !salesmen.length) && typeof loadSalesmen === 'function') {
+            await loadSalesmen();
+        }
+
+        const pending = getCustomersNeedingPricing();
+        const due12 = [];
+        const due24 = [];
+        pending.forEach(function (c) {
+            const tiers = overduePricingTierForCustomer(c);
+            const has12 = !!(c.pricingReminder12hAt || c.pricing_reminder_12h_at);
+            const has24 = !!(c.pricingReminder24hAt || c.pricing_reminder_24h_at);
+            if (tiers.overdue24 && !has24) due24.push(c);
+            else if (tiers.overdue12 && !has12) due12.push(c);
+        });
+
+        let sent = 0;
+        let failed = 0;
+
+        async function sendMilestone(rows, milestone) {
+            const groups = groupCustomersNeedingPricingBySalesman(rows);
+            for (let i = 0; i < groups.length; i++) {
+                const group = groups[i];
+                const result = await notifySalesmanNeedsPricing({
+                    salesmanEmail: group.salesmanEmail,
+                    salesmanName: group.salesmanName,
+                    customers: group.customers,
+                    milestone: milestone
+                });
+                if (result && result.ok) {
+                    sent += 1;
+                    try {
+                        const ids = group.customers.map(function (c) { return c.id; });
+                        await stampPricingReminderMilestone(ids, milestone);
+                        // If we jumped straight to 24h, also mark 12h so a weaker reminder is never sent later
+                        if (milestone === '24h') {
+                            const missing12 = group.customers
+                                .filter(function (c) {
+                                    return !(c.pricingReminder12hAt || c.pricing_reminder_12h_at);
+                                })
+                                .map(function (c) { return c.id; });
+                            if (missing12.length) await stampPricingReminderMilestone(missing12, '12h');
+                        }
+                    } catch (stampErr) {
+                        console.warn('pricing reminder stamp failed:', stampErr && stampErr.message ? stampErr.message : stampErr);
+                    }
+                } else {
+                    failed += 1;
+                }
+            }
+        }
+
+        // Send 24h first so a store overdue past a day gets the stronger reminder
+        if (due24.length) await sendMilestone(due24, '24h');
+        if (due12.length) await sendMilestone(due12, '12h');
+
+        if (typeof updateNeedsPricingDashboardPreview === 'function') {
+            updateNeedsPricingDashboardPreview();
+        }
+        return { sent: sent, failed: failed, due12: due12.length, due24: due24.length, via: 'client' };
+    } catch (err) {
+        console.warn('processOverduePricingReminders:', err && err.message ? err.message : err);
+        return { sent: 0, failed: 1, error: (err && err.message) || String(err) };
+    } finally {
+        overduePricingRemindersRunning = false;
     }
 }
 
@@ -3333,3 +3578,7 @@ window.approveNeedsPricingCustomer = approveNeedsPricingCustomer;
 window.notifySalesmanNeedsPricing = notifySalesmanNeedsPricing;
 window.remindSalesmanNeedsPricing = remindSalesmanNeedsPricing;
 window.emailAllSalesmenNeedsPricing = emailAllSalesmenNeedsPricing;
+window.updateNeedsPricingDashboardPreview = updateNeedsPricingDashboardPreview;
+window.scheduleOverduePricingReminders = scheduleOverduePricingReminders;
+window.processOverduePricingReminders = processOverduePricingReminders;
+window.waitingLabelForCustomer = waitingLabelForCustomer;

@@ -237,6 +237,8 @@ window.onload = async function() {
     if (typeof updateDashboardAchCounts === 'function') updateDashboardAchCounts();
     if (typeof updateInquiryStats === 'function') updateInquiryStats();
     if (typeof checkOosDueAlerts === 'function') checkOosDueAlerts();
+    if (typeof updateNeedsPricingDashboardPreview === 'function') updateNeedsPricingDashboardPreview();
+    if (typeof scheduleOverduePricingReminders === 'function') scheduleOverduePricingReminders();
 };
 
 
