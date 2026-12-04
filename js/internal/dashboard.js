@@ -363,6 +363,10 @@ function dashboardCardClick(event, target) {
         } else {
             showSection('inquiries');
         }
+    } else if (target === 'needs-pricing') {
+        if (typeof showNeedsPricingPanel === 'function') {
+            showNeedsPricingPanel();
+        }
     } else if (target === 'price-sheet') {
         if (typeof openBasePriceSheetModal === 'function') openBasePriceSheetModal();
     } else if (target === 'inventory') {

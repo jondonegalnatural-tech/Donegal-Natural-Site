@@ -2909,26 +2909,63 @@ function overduePricingTierForCustomer(customer) {
 
 async function updateNeedsPricingBadge() {
     const badge = document.getElementById('needs-pricing-badge');
-    if (!badge) return;
     // Only fetch once if customers have never been loaded (avoid recurse with loadCustomers)
     if ((!customersLoadedAt || customersLoadedAt <= 0) && typeof loadCustomers === 'function') {
         try { await loadCustomers(); } catch (e) { /* ignore */ }
         return; // loadCustomers already refreshes this badge
     }
     const pending = getCustomersNeedingPricing();
-    if (pending.length > 0) {
-        badge.textContent = String(pending.length);
-        badge.classList.remove('hidden');
-    } else {
-        badge.classList.add('hidden');
+    if (badge) {
+        if (pending.length > 0) {
+            badge.textContent = String(pending.length);
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
     }
     updateNeedsPricingDashboardPreview();
 }
 
 function updateNeedsPricingDashboardPreview() {
+    const pending = getCustomersNeedingPricing();
+    const countEl = document.getElementById('dash-needs-pricing-count');
+    if (countEl) countEl.textContent = String(pending.length);
+
+    const listEl = document.getElementById('dash-needs-pricing-list');
+    if (listEl) {
+        if (!pending.length) {
+            listEl.innerHTML = '<p class="text-xs text-[#6B4423] text-center">No stores waiting on pricing</p>';
+        } else {
+            const top = pending.slice(0, 5);
+            listEl.innerHTML = top.map(function (c) {
+                const store = c.company || c.name || 'Store';
+                const salesman = resolveSalesmanDisplayName(c.salesmanEmail || c.salesman_email);
+                const tiers = overduePricingTierForCustomer(c);
+                const urgency = tiers.overdue24
+                    ? 'text-red-700'
+                    : (tiers.overdue12 ? 'text-orange-700' : 'text-[#6B4423]');
+                return (
+                    '<div class="bg-[#f8f4eb] rounded-lg px-3 py-1.5 text-left">' +
+                    '<div class="flex justify-between gap-2">' +
+                    '<p class="text-sm font-semibold brand-green truncate">' + escapeHtml(store) + '</p>' +
+                    '<span class="text-xs font-semibold whitespace-nowrap ' + urgency + '">' +
+                    escapeHtml(waitingLabelForCustomer(c)) + '</span>' +
+                    '</div>' +
+                    '<p class="text-xs text-[#6B4423] truncate">' +
+                    escapeHtml(salesman || c.salesmanEmail || '') + '</p>' +
+                    '</div>'
+                );
+            }).join('') +
+                (pending.length > 5
+                    ? ('<p class="text-[11px] text-[#6B4423] text-center mt-1">+' +
+                       (pending.length - 5) + ' more — open full queue</p>')
+                    : '');
+        }
+    }
+
+    // Optional compact preview under Active Salesmen (if still present in HTML)
     const box = document.getElementById('needs-pricing-dash-preview');
     if (!box) return;
-    const pending = getCustomersNeedingPricing();
     if (!pending.length) {
         box.innerHTML = '<p class="text-xs text-[#6B4423]">No stores waiting on pricing.</p>';
         return;

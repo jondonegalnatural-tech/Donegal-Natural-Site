@@ -362,6 +362,32 @@ body { background: #f8f1e9; }
         <p class="text-xs text-[#6B4423] text-center">No pending inquiries</p>
     </div>
 </div>
+
+<!-- Needs Pricing Approval Card (admin queue after inquiry approve) -->
+<div data-card-id="needs-pricing"
+     onclick="dashboardCardClick(event, 'needs-pricing')"
+     class="dashboard-card bg-white border-2 border-[#6B4423] rounded-2xl p-6 cursor-pointer hover:shadow-lg transition"
+     draggable="false">
+    <div class="dashboard-drag-handle hidden text-center text-[#6B4423] text-xs mb-2 cursor-grab">
+        <i class="fas fa-grip-vertical mr-1"></i> Drag to reorder
+    </div>
+    <div class="flex items-center justify-between mb-4">
+        <div>
+            <p class="text-sm text-[#6B4423] font-semibold">Needs Pricing</p>
+            <p class="text-2xl font-bold brand-green mt-0.5">Approval Queue</p>
+        </div>
+        <i class="fas fa-tags text-3xl text-[#6B4423]"></i>
+    </div>
+    <div class="bg-orange-50 rounded-xl py-3 text-center mb-3">
+        <p class="text-xs text-orange-700 font-medium">Stores waiting on pricing</p>
+        <p id="dash-needs-pricing-count" class="text-3xl font-bold text-orange-600">0</p>
+    </div>
+    <div id="dash-needs-pricing-list" class="space-y-1.5 max-h-36 overflow-y-auto">
+        <p class="text-xs text-[#6B4423] text-center">No stores waiting on pricing</p>
+    </div>
+    <p class="text-xs text-[#6B4423] text-center mt-3">Open full queue →</p>
+</div>
+
                 <!-- Orders Card -->
                 <div data-card-id="orders"
                      onclick="dashboardCardClick(event, 'orders')"
@@ -544,11 +570,6 @@ body { background: #f8f1e9; }
                         <span id="needs-pricing-badge"
                               class="hidden bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
                     </button>
-                    <div id="needs-pricing-dash-preview"
-                         onclick="event.stopPropagation(); showNeedsPricingPanel();"
-                         class="rounded-xl border border-[#d4b78f] bg-[#f8f4eb] px-3 py-2 mb-1 cursor-pointer hover:bg-[#f3ebdc] transition">
-                        <p class="text-xs text-[#6B4423]">Loading pricing queue…</p>
-                    </div>
 
                 </div>
 
