@@ -615,6 +615,9 @@ async function updateDashboardSalesmen() {
     if (typeof updateCustomerApprovalsBadge === 'function') {
         updateCustomerApprovalsBadge();
     }
+    if (typeof updateNeedsPricingBadge === 'function') {
+        updateNeedsPricingBadge();
+    }
 }
 
 function updateDashboardSales() {

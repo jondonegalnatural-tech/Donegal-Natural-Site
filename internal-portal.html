@@ -534,8 +534,16 @@ body { background: #f8f1e9; }
                               class="hidden bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
                     </button>
 
-            
-                    
+                    <button type="button"
+                            onclick="event.stopPropagation(); showNeedsPricingPanel();"
+                            class="w-full flex items-center justify-between px-4 py-3 border-2 border-[#6B4423] rounded-xl hover:bg-[#f8f4eb] transition mb-2">
+                        <span class="text-sm font-semibold brand-green">
+                            <i class="fas fa-tags mr-2"></i>
+                            Needs Pricing Approval
+                        </span>
+                        <span id="needs-pricing-badge"
+                              class="hidden bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                    </button>
 
                 </div>
 
@@ -1809,27 +1817,34 @@ body { background: #f8f1e9; }
                                 <td class="p-3 font-semibold text-green-800">On</td>
                             </tr>
                             <tr class="border-t border-[#d4b78f]">
+                                <td class="p-3 font-semibold">Pricing approval reminder</td>
+                                <td class="p-3">Assigned store still locked (mass assign / reassign without approved sheet), or admin clicks Remind on Needs Pricing Approval</td>
+                                <td class="p-3">That salesman</td>
+                                <td class="p-3">Edge Function <span class="font-mono text-xs">send-customer-email</span> · logged as <span class="font-mono text-xs">pricing_reminder</span></td>
+                                <td class="p-3 font-semibold text-green-800">On</td>
+                            </tr>
+                            <tr class="border-t border-[#d4b78f] bg-[#f8f4eb]">
                                 <td class="p-3 font-semibold">Reports customer email</td>
                                 <td class="p-3">You send it from Reports → Customer Email (individual, Active, all, extras)</td>
                                 <td class="p-3">The list you chose. Skips jackerman@, Admin Test Store, company mailboxes. Salesman may only email assigned stores.</td>
                                 <td class="p-3">Edge Function <span class="font-mono text-xs">send-customer-email</span> · logged in Email Log</td>
                                 <td class="p-3 font-semibold text-green-800">On</td>
                             </tr>
-                            <tr class="border-t border-[#d4b78f] bg-[#f8f4eb]">
+                            <tr class="border-t border-[#d4b78f]">
                                 <td class="p-3 font-semibold">Pro forma / updated invoice</td>
                                 <td class="p-3">Wholesale, salesman, or Internal order submit, and when an order is edited</td>
                                 <td class="p-3">marshallg@comcast.net and jackerman@donegalnatural.com. Test stores: jackerman@ only, subject starts with [TEST]. Not sent to the customer.</td>
                                 <td class="p-3">Edge Function <span class="font-mono text-xs">send-pro-forma-email</span></td>
                                 <td class="p-3 font-semibold text-green-800">On</td>
                             </tr>
-                            <tr class="border-t border-[#d4b78f]">
+                            <tr class="border-t border-[#d4b78f] bg-[#f8f4eb]">
                                 <td class="p-3 font-semibold">Order shipped / denied</td>
                                 <td class="p-3">Would send when an order is shipped or denied</td>
                                 <td class="p-3">Customer</td>
                                 <td class="p-3">Edge Function <span class="font-mono text-xs">send-order-status-email</span></td>
                                 <td class="p-3 font-semibold text-red-800">Off · EMAILS_ENABLED=false · QuickBooks handles customer invoices</td>
                             </tr>
-                            <tr class="border-t border-[#d4b78f] bg-[#f8f4eb]">
+                            <tr class="border-t border-[#d4b78f]">
                                 <td class="p-3 font-semibold">Stripe payment cleared</td>
                                 <td class="p-3">Would send when a portal payment clears</td>
                                 <td class="p-3">billing@donegalnatural.com</td>
@@ -3357,6 +3372,40 @@ body { background: #f8f1e9; }
         </div>
 
         <div id="price-proposals-list">
+            <!-- Filled by JavaScript -->
+        </div>
+    </div>
+</div>
+
+<!-- Needs Pricing Approval Modal -->
+<div id="needs-pricing-modal"
+     class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+     onclick="hideNeedsPricingPanel()">
+    <div onclick="event.stopPropagation()"
+         class="bg-white border-2 border-[#6B4423] rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6">
+
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <div>
+                <h2 class="text-2xl font-bold brand-green">Needs Pricing Approval</h2>
+                <p class="text-sm text-[#6B4423] mt-1">
+                    Assigned stores that cannot see prices until a salesman (or admin) unlocks them.
+                </p>
+            </div>
+            <button type="button" onclick="hideNeedsPricingPanel()"
+                    class="text-3xl leading-none text-[#6B4423] hover:text-red-600">
+                &times;
+            </button>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mb-4">
+            <button type="button"
+                    onclick="emailAllSalesmenNeedsPricing()"
+                    class="px-4 py-2 bg-[#1E4D2B] text-[#d4b78f] rounded-xl font-semibold hover:bg-[#254a2f] text-sm">
+                <i class="fas fa-envelope mr-2"></i>Email all salesmen
+            </button>
+        </div>
+
+        <div id="needs-pricing-list">
             <!-- Filled by JavaScript -->
         </div>
     </div>

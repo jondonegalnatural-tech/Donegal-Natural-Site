@@ -60,6 +60,7 @@ async function loadCustomers() {
     customersLoadedAt = Date.now();
     renderCustomers();
     if (typeof updateEstimatedSpendCard === 'function') updateEstimatedSpendCard();
+    if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
 }
 
 function salesmanHasApprovedSheet(email) {
@@ -427,12 +428,26 @@ async function massAssignSelectedCustomers() {
                     }
                 }
             }
+        } else {
+            const lockedRows = (allCustomers || []).filter(function (c) {
+                return ids.indexOf(String(c.id)) !== -1 && !c.pricingApprovedAt;
+            });
+            if (lockedRows.length && typeof notifySalesmanNeedsPricing === 'function') {
+                await notifySalesmanNeedsPricing({
+                    salesmanEmail: salesmanEmail,
+                    salesmanName: salesmanName,
+                    customers: lockedRows
+                });
+            }
         }
 
         await loadCustomers();
+        if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
         alert(
             `Assigned ${ids.length} customer(s) to ${salesmanName}.` +
-            (hasSheet ? '\nPricing unlocked for any that were still locked.' : '')
+            (hasSheet
+                ? '\nPricing unlocked for any that were still locked.'
+                : '\nSalesman emailed — pricing stays locked until approved.')
         );
     } catch (err) {
         console.error('massAssignSelectedCustomers error:', err);
@@ -1589,6 +1604,7 @@ async function approveCustomerPricingAccess() {
         });
         if (refreshed) showCustomerDetail(refreshed.name);
         if (refreshed) await notifyCustomerPricingReady(refreshed);
+        if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
         alert('Pricing unlocked for this customer.');
     } catch (err) {
         console.error(err);
@@ -1620,6 +1636,7 @@ async function revokeCustomerPricingAccess() {
         if (error) throw error;
 
         await loadCustomers();
+        if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
         // Re-open the same customer so the modal refreshes
         const refreshed = allCustomers.find(c => String(c.id) === String(customerId));
         if (refreshed) {
@@ -1796,8 +1813,11 @@ async function saveEditedCustomer(e) {
         const justUnlocked = existingBefore && !existingBefore.pricingApprovedAt &&
             salesmanEmail && typeof salesmanHasApprovedSheet === 'function' &&
             salesmanHasApprovedSheet(salesmanEmail);
+        const stillNeedsPricing = !!(salesmanEmail && existingBefore && !existingBefore.pricingApprovedAt && !justUnlocked);
+        const salesmanChanged = oldSalesman !== newSalesman && !!newSalesman;
         hideEditCustomerModal();
         await loadCustomers();
+        if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
         if (typeof updateEstimatedSpendCard === 'function') updateEstimatedSpendCard();
         showCustomerDetail(name);
         if (justUnlocked) {
@@ -1806,6 +1826,25 @@ async function saveEditedCustomer(e) {
                 email: email || existingBefore.email,
                 name: name,
                 company: company || existingBefore.company
+            });
+        } else if (salesmanChanged && stillNeedsPricing && typeof notifySalesmanNeedsPricing === 'function') {
+            const salesman = (salesmen || []).find(function (s) {
+                return String(s.email || '').toLowerCase().trim() === newSalesman;
+            });
+            const salesmanName = salesman
+                ? (salesman.name || [salesman.firstName, salesman.lastName].filter(Boolean).join(' ') || newSalesman)
+                : newSalesman;
+            await notifySalesmanNeedsPricing({
+                salesmanEmail: newSalesman,
+                salesmanName: salesmanName,
+                customers: [{
+                    id: customerId,
+                    name: name,
+                    company: company || (existingBefore && existingBefore.company) || '',
+                    email: email || (existingBefore && existingBefore.email) || '',
+                    assignedAt: new Date().toISOString(),
+                    createdAt: existingBefore && existingBefore.createdAt
+                }]
             });
         }
         if (typeof logAdminActivity === 'function') {
@@ -2771,6 +2810,358 @@ window.resolveCustomerMapAddress = resolveCustomerMapAddress;
 window.persistCustomerMapCoords = persistCustomerMapCoords;
 window.initCustomerMap = initCustomerMap;
 
+function resolveSalesmanDisplayName(email) {
+    const key = String(email || '').toLowerCase().trim();
+    if (!key) return '';
+    const salesman = (typeof salesmen !== 'undefined' && Array.isArray(salesmen) ? salesmen : []).find(function (s) {
+        return String(s.email || '').toLowerCase().trim() === key;
+    });
+    if (!salesman) return key;
+    return salesman.name || [salesman.firstName, salesman.lastName].filter(Boolean).join(' ') || key;
+}
+
+function customerNeedsPricingApproval(customer) {
+    if (!customer) return false;
+    if (customer.pricingApprovedAt || customer.pricing_approved_at) return false;
+    const salesmanEmail = String(customer.salesmanEmail || customer.salesman_email || '').toLowerCase().trim();
+    if (!salesmanEmail) return false;
+    if (typeof isHiddenTestCustomer === 'function' && isHiddenTestCustomer(customer)) return false;
+    if (typeof isCustomerEnabled === 'function' && !isCustomerEnabled(customer.status)) return false;
+    const status = String(customer.status || '').toLowerCase();
+    if (status === 'rejected' || status === 'pending') return false;
+    return true;
+}
+
+function getCustomersNeedingPricing() {
+    return (allCustomers || []).filter(customerNeedsPricingApproval).slice().sort(function (a, b) {
+        const aDate = new Date(a.assignedAt || a.assigned_at || a.createdAt || a.created_at || 0).getTime();
+        const bDate = new Date(b.assignedAt || b.assigned_at || b.createdAt || b.created_at || 0).getTime();
+        return aDate - bDate;
+    });
+}
+
+function groupCustomersNeedingPricingBySalesman(rows) {
+    const groups = {};
+    (rows || []).forEach(function (c) {
+        const email = String(c.salesmanEmail || c.salesman_email || '').toLowerCase().trim();
+        if (!email) return;
+        if (!groups[email]) {
+            groups[email] = {
+                salesmanEmail: email,
+                salesmanName: resolveSalesmanDisplayName(email),
+                customers: []
+            };
+        }
+        groups[email].customers.push(c);
+    });
+    return Object.keys(groups).sort(function (a, b) {
+        return (groups[a].salesmanName || a).localeCompare(groups[b].salesmanName || b);
+    }).map(function (key) {
+        return groups[key];
+    });
+}
+
+function waitingDaysForCustomer(customer) {
+    const raw = customer && (customer.assignedAt || customer.assigned_at || customer.createdAt || customer.created_at);
+    if (!raw) return null;
+    const from = new Date(raw);
+    if (isNaN(from.getTime())) return null;
+    return Math.max(0, Math.floor((Date.now() - from.getTime()) / (1000 * 60 * 60 * 24)));
+}
+
+async function updateNeedsPricingBadge() {
+    const badge = document.getElementById('needs-pricing-badge');
+    if (!badge) return;
+    // Only fetch once if customers have never been loaded (avoid recurse with loadCustomers)
+    if ((!customersLoadedAt || customersLoadedAt <= 0) && typeof loadCustomers === 'function') {
+        try { await loadCustomers(); } catch (e) { /* ignore */ }
+        return; // loadCustomers already refreshes this badge
+    }
+    const pending = getCustomersNeedingPricing();
+    if (pending.length > 0) {
+        badge.textContent = String(pending.length);
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+function hideNeedsPricingPanel() {
+    const modal = document.getElementById('needs-pricing-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function showNeedsPricingPanel() {
+    const modal = document.getElementById('needs-pricing-modal');
+    const list = document.getElementById('needs-pricing-list');
+    if (!modal || !list) {
+        alert('Needs pricing modal not found in HTML.');
+        return;
+    }
+
+    list.innerHTML = '<p class="text-[#6B4423] text-center py-8">Loading...</p>';
+    modal.classList.remove('hidden');
+
+    if ((!allCustomers || !allCustomers.length) && typeof loadCustomers === 'function') {
+        await loadCustomers();
+    }
+    if ((!salesmen || !salesmen.length) && typeof loadSalesmen === 'function') {
+        await loadSalesmen();
+    }
+
+    const pending = getCustomersNeedingPricing();
+    updateNeedsPricingBadge();
+
+    if (!pending.length) {
+        list.innerHTML = '<p class="text-[#6B4423] text-center py-8">No assigned customers are waiting on pricing approval.</p>';
+        return;
+    }
+
+    const groups = groupCustomersNeedingPricingBySalesman(pending);
+    list.innerHTML = groups.map(function (group) {
+        const safeEmail = String(group.salesmanEmail || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const rowsHtml = group.customers.map(function (c) {
+            const store = c.company || c.name || 'Store';
+            const contact = c.name && c.company && c.name !== c.company ? c.name : '';
+            const waitDays = waitingDaysForCustomer(c);
+            const waitLabel = waitDays == null
+                ? 'Waiting'
+                : ('Waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+            const safeId = String(c.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safeName = String(c.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            return (
+                '<div class="border border-[#d4b78f] rounded-xl p-3 mb-2 bg-[#f8f4eb]">' +
+                '<div class="flex flex-wrap justify-between gap-2 items-start">' +
+                '<div>' +
+                '<p class="font-semibold brand-green">' + escapeHtml(store) + '</p>' +
+                (contact ? ('<p class="text-xs text-[#6B4423]">' + escapeHtml(contact) + '</p>') : '') +
+                (c.email ? ('<p class="text-xs text-[#6B4423]">' + escapeHtml(c.email) + '</p>') : '') +
+                '<p class="text-xs text-orange-700 font-semibold mt-1">' + escapeHtml(waitLabel) + '</p>' +
+                '</div>' +
+                '<div class="flex flex-col gap-2">' +
+                '<button type="button" onclick="openNeedsPricingCustomer(\'' + safeId + '\', \'' + safeName + '\')" ' +
+                'class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-white">Open</button>' +
+                '<button type="button" onclick="approveNeedsPricingCustomer(\'' + safeId + '\')" ' +
+                'class="px-3 py-1.5 text-xs font-semibold bg-[#1E4D2B] text-[#d4b78f] rounded-lg hover:bg-[#254a2f]">Approve pricing</button>' +
+                '</div>' +
+                '</div>' +
+                '</div>'
+            );
+        }).join('');
+
+        return (
+            '<div class="border-2 border-[#6B4423] rounded-2xl p-4 mb-4">' +
+            '<div class="flex flex-wrap justify-between items-center gap-2 mb-3">' +
+            '<div>' +
+            '<p class="font-bold brand-green">' + escapeHtml(group.salesmanName || group.salesmanEmail) + '</p>' +
+            '<p class="text-xs text-[#6B4423]">' + escapeHtml(group.salesmanEmail) + ' · ' +
+            group.customers.length + ' store' + (group.customers.length === 1 ? '' : 's') + '</p>' +
+            '</div>' +
+            '<button type="button" onclick="remindSalesmanNeedsPricing(\'' + safeEmail + '\')" ' +
+            'class="px-3 py-2 text-sm font-semibold bg-[#1E4D2B] text-[#d4b78f] rounded-xl hover:bg-[#254a2f]">' +
+            '<i class="fas fa-envelope mr-1"></i> Email salesman</button>' +
+            '</div>' +
+            rowsHtml +
+            '</div>'
+        );
+    }).join('');
+}
+
+async function openNeedsPricingCustomer(customerId, customerName) {
+    hideNeedsPricingPanel();
+    if (customerId && typeof openSetCustomerPricing === 'function') {
+        await openSetCustomerPricing(customerId);
+        return;
+    }
+    if (customerName && typeof showCustomerDetail === 'function') {
+        await showCustomerDetail(customerName);
+    }
+}
+
+async function approveNeedsPricingCustomer(customerId) {
+    const customer = (allCustomers || []).find(function (c) {
+        return String(c.id) === String(customerId);
+    });
+    if (!customer) {
+        alert('Customer not found.');
+        return;
+    }
+    const store = customer.company || customer.name || 'this customer';
+    if (!confirm('Unlock prices for ' + store + ' using the assigned salesman sheet?')) return;
+
+    const admin = JSON.parse(localStorage.getItem('currentUser') || '{}');
+    const approvedBy = admin.fullName || admin.name || admin.email || 'Admin';
+    try {
+        const { error } = await supabaseClient
+            .from('customers')
+            .update({
+                pricing_approved_at: new Date().toISOString(),
+                pricing_approved_by: approvedBy,
+                updated_at: new Date().toISOString()
+            })
+            .eq('id', customerId);
+        if (error) throw error;
+        await loadCustomers();
+        const refreshed = (allCustomers || []).find(function (c) {
+            return String(c.id) === String(customerId);
+        });
+        if (refreshed && typeof notifyCustomerPricingReady === 'function') {
+            await notifyCustomerPricingReady(refreshed);
+        }
+        await updateNeedsPricingBadge();
+        await showNeedsPricingPanel();
+        alert('Pricing unlocked for ' + store + '.');
+    } catch (err) {
+        console.error(err);
+        alert('Could not unlock pricing.\n' + ((err && err.message) || err));
+    }
+}
+
+async function notifySalesmanNeedsPricing(opts) {
+    const to = String((opts && opts.salesmanEmail) || '').toLowerCase().trim();
+    if (!to || to.indexOf('@') === -1) return { ok: false, reason: 'missing salesman email' };
+    if (typeof isBlockedMassEmailAddress === 'function' && isBlockedMassEmailAddress(to)) {
+        return { ok: false, reason: 'blocked address' };
+    }
+
+    const salesmanName = (opts && opts.salesmanName) || resolveSalesmanDisplayName(to) || 'there';
+    const customers = Array.isArray(opts && opts.customers) ? opts.customers : [];
+    if (!customers.length) return { ok: false, reason: 'no customers' };
+
+    const storeLines = customers.map(function (c) {
+        const store = c.company || c.name || 'Store';
+        const contact = c.name && c.company && c.name !== c.company ? (' · ' + c.name) : '';
+        const waitDays = waitingDaysForCustomer(c);
+        const wait = waitDays == null ? '' : (' · waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+        return store + contact + wait;
+    });
+    const storeHtml = customers.map(function (c) {
+        const store = c.company || c.name || 'Store';
+        const contact = c.name && c.company && c.name !== c.company ? (' · ' + c.name) : '';
+        const waitDays = waitingDaysForCustomer(c);
+        const wait = waitDays == null ? '' : (' · waiting ' + waitDays + ' day' + (waitDays === 1 ? '' : 's'));
+        return '<li>' + escapeHtml(store + contact + wait) + '</li>';
+    }).join('');
+
+    const count = customers.length;
+    const subject = count === 1
+        ? ('Pricing approval needed: ' + (customers[0].company || customers[0].name || 'store'))
+        : (count + ' stores need pricing approval');
+    const text =
+        'Hello ' + salesmanName + ',\n\n' +
+        'The following assigned store' + (count === 1 ? '' : 's') +
+        ' still need pricing approval before they can see rates:\n\n' +
+        storeLines.map(function (line) { return '• ' + line; }).join('\n') +
+        '\n\nOpen the salesman portal, open each store, and approve pricing.\n' +
+        'https://www.donegalnaturaldogtreats.com/login-portal.html\n\n' +
+        'Questions: support@donegalnatural.com\n\n' +
+        'Donegal Natural Dog Treats';
+    const html =
+        '<div style="font-family:Arial,sans-serif;color:#3b2a1a;line-height:1.5">' +
+        '<p style="font-size:16px;font-weight:700;color:#1E4D2B;margin:0 0 12px">Donegal Natural Dog Treats</p>' +
+        '<p>Hello ' + escapeHtml(salesmanName) + ',</p>' +
+        '<p>The following assigned store' + (count === 1 ? '' : 's') +
+        ' still need pricing approval before they can see rates:</p>' +
+        '<ul>' + storeHtml + '</ul>' +
+        '<p>Open the salesman portal, open each store, and approve pricing.<br>' +
+        '<a href="https://www.donegalnaturaldogtreats.com/login-portal.html">Wholesale login</a></p>' +
+        '<p>Questions: <a href="mailto:support@donegalnatural.com">support@donegalnatural.com</a></p>' +
+        '</div>';
+
+    try {
+        const fnRes = await fetch(SUPABASE_URL + '/functions/v1/send-customer-email', {
+            method: 'POST',
+            headers: await getEdgeFunctionHeaders(),
+            body: JSON.stringify({ to: to, subject: subject, html: html, text: text })
+        });
+        const fnText = await fnRes.text();
+        let fnData = null;
+        try { fnData = JSON.parse(fnText); } catch (e) { fnData = { error: fnText || 'Empty response' }; }
+        const ok = fnRes.ok && !(fnData && fnData.error);
+        if (typeof logPortalEmail === 'function') {
+            await logPortalEmail({
+                email_type: 'pricing_reminder',
+                status: ok ? 'sent' : 'failed',
+                to_email: to,
+                to_name: salesmanName,
+                subject: subject,
+                store_names: storeLines.join('; '),
+                related_customer_id: customers[0] && customers[0].id ? customers[0].id : null,
+                error: ok ? null : ((fnData && fnData.error) || ('HTTP ' + fnRes.status))
+            });
+        }
+        return { ok: ok, error: ok ? null : ((fnData && fnData.error) || ('HTTP ' + fnRes.status)) };
+    } catch (err) {
+        console.warn('pricing reminder email:', err && err.message ? err.message : err);
+        if (typeof logPortalEmail === 'function') {
+            await logPortalEmail({
+                email_type: 'pricing_reminder',
+                status: 'failed',
+                to_email: to,
+                to_name: salesmanName,
+                subject: subject,
+                store_names: storeLines.join('; '),
+                related_customer_id: customers[0] && customers[0].id ? customers[0].id : null,
+                error: (err && err.message) || String(err)
+            });
+        }
+        return { ok: false, error: (err && err.message) || String(err) };
+    }
+}
+
+async function remindSalesmanNeedsPricing(salesmanEmail) {
+    const email = String(salesmanEmail || '').toLowerCase().trim();
+    if (!email) return;
+    const pending = getCustomersNeedingPricing().filter(function (c) {
+        return String(c.salesmanEmail || c.salesman_email || '').toLowerCase().trim() === email;
+    });
+    if (!pending.length) {
+        alert('No stores for this salesman still need pricing.');
+        await showNeedsPricingPanel();
+        return;
+    }
+    const salesmanName = resolveSalesmanDisplayName(email);
+    if (!confirm('Email ' + (salesmanName || email) + ' about ' + pending.length +
+        ' store' + (pending.length === 1 ? '' : 's') + ' needing pricing approval?')) {
+        return;
+    }
+    const result = await notifySalesmanNeedsPricing({
+        salesmanEmail: email,
+        salesmanName: salesmanName,
+        customers: pending
+    });
+    if (result && result.ok) {
+        alert('Reminder sent to ' + (salesmanName || email) + '.');
+    } else {
+        alert('Could not send reminder.\n' + ((result && (result.error || result.reason)) || 'Unknown error'));
+    }
+}
+
+async function emailAllSalesmenNeedsPricing() {
+    const groups = groupCustomersNeedingPricingBySalesman(getCustomersNeedingPricing());
+    if (!groups.length) {
+        alert('No salesmen have stores waiting on pricing.');
+        return;
+    }
+    if (!confirm('Email ' + groups.length + ' salesman' + (groups.length === 1 ? '' : 'men') +
+        ' about their stores that still need pricing approval?')) {
+        return;
+    }
+    let sent = 0;
+    let failed = 0;
+    for (let i = 0; i < groups.length; i++) {
+        const group = groups[i];
+        const result = await notifySalesmanNeedsPricing({
+            salesmanEmail: group.salesmanEmail,
+            salesmanName: group.salesmanName,
+            customers: group.customers
+        });
+        if (result && result.ok) sent += 1;
+        else failed += 1;
+    }
+    alert('Pricing reminders: ' + sent + ' sent' + (failed ? (', ' + failed + ' failed') : '') + '.');
+}
+
 async function getPendingCustomers() {
     try {
         const { data, error } = await supabaseClient
@@ -2933,3 +3324,12 @@ window.showCustomerApprovalsPanel = showCustomerApprovalsPanel;
 window.hideCustomerApprovalsPanel = hideCustomerApprovalsPanel;
 window.approveCustomer = approveCustomer;
 window.denyCustomer = denyCustomer;
+window.getCustomersNeedingPricing = getCustomersNeedingPricing;
+window.updateNeedsPricingBadge = updateNeedsPricingBadge;
+window.showNeedsPricingPanel = showNeedsPricingPanel;
+window.hideNeedsPricingPanel = hideNeedsPricingPanel;
+window.openNeedsPricingCustomer = openNeedsPricingCustomer;
+window.approveNeedsPricingCustomer = approveNeedsPricingCustomer;
+window.notifySalesmanNeedsPricing = notifySalesmanNeedsPricing;
+window.remindSalesmanNeedsPricing = remindSalesmanNeedsPricing;
+window.emailAllSalesmenNeedsPricing = emailAllSalesmenNeedsPricing;

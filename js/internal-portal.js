@@ -324,6 +324,11 @@ if (typeof updatePriceProposalsBadge === 'function') {
     setTimeout(updatePriceProposalsBadge, 500);
 }
 
+// Customers waiting on pricing approval
+if (typeof updateNeedsPricingBadge === 'function') {
+    setTimeout(updateNeedsPricingBadge, 600);
+}
+
 if (typeof loadUser === 'function') {
     loadUser();
 }
