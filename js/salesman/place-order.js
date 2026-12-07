@@ -209,27 +209,150 @@ async function loadPlaceOrderPhotos() {
     }
 }
 
+function placeOrderPhotoFamilyAlias(name) {
+    const n = String(name || '')
+        .toLowerCase()
+        .replace(/[“”"]/g, '')
+        .replace(/&/g, ' and ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    // Most-specific first — mirrors wholesale combined-group / gallery family ids
+    if (/peanut butter.*rollio|pb[ -]?rollio/.test(n)) return 'pb-rollio';
+    if (/phat.*rollio|rollio.*phat/.test(n)) return 'phat-rollio';
+    if (/honey.*rollio/.test(n)) return 'honey-rollio';
+    if (/vanilla.*rollio/.test(n)) return 'vanilla-rollio';
+    if (/natural.*rollio/.test(n)) return 'natural-rollio';
+    if (/regular.*rollio|(?:^| )rollio\b/.test(n)) return 'regular-rollio';
+    if (/cheek slab/.test(n)) return 'cheek-slabs';
+    if (/chunky.*cheek|cheek.*chunky/.test(n)) return 'chunky-bulk';
+    if (/green line|monster green/.test(n)) return 'green-line';
+    if (/bully cane/.test(n)) return 'bully-canes';
+    if (/braided bully/.test(n)) return 'braided-bully';
+    if (/euro bully/.test(n)) return 'euro-bully';
+    if (/bully pieces/.test(n)) return 'bully-pieces';
+    if (/beef jerky/.test(n)) return 'beef-jerky';
+    if (/turkey jerky stuffed|elky jerky stuffed|venison.*stuffed buffalo|stuffed buffalo bone|peanut butter stuffed buffalo/.test(n)) {
+        return 'jerky-jerky-stuffed-bones';
+    }
+    if (/turkey jerky/.test(n)) return 'turkey-jerky';
+    if (/chicken jerky/.test(n)) return 'chicken-jerky';
+    if (/elky training/.test(n)) return 'elky-training';
+    if (/elky jerky|elky sticks/.test(n)) return 'elky-jerky';
+    if (/venison/.test(n)) return 'venison-jerky';
+    if (/hairy beef ear|hairy cow ear/.test(n)) return 'hairy-beef-ears';
+    if (/buffalo ear|magna buffalo ear/.test(n)) return 'buffalo-ears';
+    if (/pig ear/.test(n)) return 'pig-ears';
+    if (/lamb ear/.test(n)) return 'lamb-ears';
+    if (/rabbit ear|bunny ear/.test(n)) return 'rabbit-ears';
+    if (/rabbit feet|bunny feet/.test(n)) return 'rabbit-feet';
+    if (/cow ear/.test(n)) return 'cow-ears';
+    if (/duck neck/.test(n)) return 'duck-necks';
+    if (/duck head/.test(n)) return 'duck-heads';
+    if (/duck feet|duck foot/.test(n)) return 'duck-and-goose-duck-feet';
+    if (/goose neck/.test(n)) return 'duck-and-goose-goose-neck';
+    if (/chicken feet/.test(n)) return 'chicken-feet';
+    if (/ox tail|magna.*ox/.test(n)) return 'magna-ox';
+    if (/super meaty beef tendon|beef tendon/.test(n)) return 'super-meaty-beef-tendons-bulk';
+    if (/paddywack/.test(n)) return 'paddywack';
+    if (/corium|collagen stick|beef wrapped/.test(n)) {
+        return (/12/.test(n) ? '12-beef-wrapped-corium-sticks-bulk' : '6-beef-wrapped-corium-sticks-bulk');
+    }
+    if (/trachea/.test(n)) {
+        if (/piece/.test(n)) return 'trachea-pieces';
+        return (/12|10-13/.test(n) ? '10-13-beef-trachea' : '5-6-beef-trachea');
+    }
+    if (/beef lung|lung flip/.test(n)) return (/packaged|bag|oz/.test(n) ? 'packaged-items-beef-lung' : 'beef-beef-lung');
+    if (/lamb lung/.test(n)) return 'lamb-lung';
+    if (/buffalo horn/.test(n)) return 'buffalo-buffalo-horns';
+    if (/rams horn|ram'?s horn/.test(n)) return 'horns-rams-horn';
+    if (/buffalo knuckle|buffalo bone|meaty buffalo/.test(n)) return 'buffalo-knuckle';
+    if (/femur/.test(n)) return 'femur';
+    if (/hide donut|braided usa hide/.test(n)) return 'hide-donuts';
+    if (/pressed ring/.test(n)) return 'pressed-ring';
+    if (/pressed/.test(n)) return 'pressed-bones';
+    if (/retriever/.test(n)) return (/vanilla/.test(n) ? 'retrievers-vanilla-flavored-retriever' : 'retrievers-usa-white-hide-retriever');
+    if (/munchy|twisty/.test(n)) return 'twisty-q-s-and-natural-munchy-sticks-munch-stick';
+    if (/buffalo bite/.test(n)) return 'buffalo-knuckle';
+    return '';
+}
+
+function placeOrderPhotoRowForFamily(rows, family) {
+    if (!family) return null;
+    return rows.find(function (row) {
+        return (row.family_key === family || row.linked_family_key === family) && row.is_card_hero;
+    }) || rows.find(function (row) {
+        return row.family_key === family || row.linked_family_key === family;
+    }) || null;
+}
+
+function placeOrderPhotoFuzzyFamily(rows, productKey) {
+    if (!productKey || !rows || !rows.length) return null;
+    let best = null;
+    let bestScore = 0;
+    const seen = {};
+    rows.forEach(function (row) {
+        const family = String(row.family_key || '');
+        if (!family || seen[family]) return;
+        seen[family] = true;
+        const label = family.replace(/-/g, ' ').replace(/\b(and|items|bulk|packaged)\b/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!label || label.length < 4) return;
+        // Require the distinctive phrase to appear in the product name
+        if (productKey.indexOf(label) === -1) {
+            // Also try without leading category prefixes like "beef " / "duck and goose "
+            const parts = label.split(' ').filter(Boolean);
+            if (parts.length < 2) return;
+            const tail = parts.slice(-2).join(' ');
+            if (productKey.indexOf(tail) === -1) return;
+            if (tail.length <= bestScore) return;
+            bestScore = tail.length;
+            best = family;
+            return;
+        }
+        if (label.length > bestScore) {
+            bestScore = label.length;
+            best = family;
+        }
+    });
+    return best;
+}
+
 function placeOrderPhotoUrl(name) {
     const product = String(name || '')
         .replace(/^\d+\s*pack,\s*/i, '')
         .replace(/^\d+(?:-\d+)?\s*["”]?\s*/i, '')
-        .replace(/\bcollagen\b/ig, 'corium');
+        .replace(/\bcollagen\b/ig, 'corium')
+        .replace(/\s*\((?:bulk|display)\)\s*$/i, '')
+        .trim();
     const slug = product.toLowerCase()
         .replace(/[“”"]/g, '')
         .replace(/&/g, ' and ')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 48);
-    const key = product.toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const key = product.toLowerCase().replace(/[“”"]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+    const alias = placeOrderPhotoFamilyAlias(name) || placeOrderPhotoFamilyAlias(product);
+    const candidates = [];
+    if (alias) candidates.push(alias);
+    if (slug) candidates.push(slug);
+    // Strip trailing packaging tokens that are not part of gallery family keys
+    if (slug) {
+        candidates.push(slug.replace(/-(?:bulk|display)$/i, ''));
+    }
     const rows = window._placeOrderPhotos || [];
-    const hit = rows.find(function (row) {
-        return (row.family_key === slug || row.linked_family_key === slug) && row.is_card_hero;
-    }) || rows.find(function (row) {
-        return row.family_key === slug || row.linked_family_key === slug;
-    }) || rows.find(function (row) {
-        const variant = String(row.variant_name || '').toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-        return variant && variant === key;
-    });
+    let hit = null;
+    for (let i = 0; i < candidates.length && !hit; i++) {
+        hit = placeOrderPhotoRowForFamily(rows, candidates[i]);
+    }
+    if (!hit) {
+        const fuzzy = placeOrderPhotoFuzzyFamily(rows, key);
+        if (fuzzy) hit = placeOrderPhotoRowForFamily(rows, fuzzy);
+    }
+    if (!hit) {
+        hit = rows.find(function (row) {
+            const variant = String(row.variant_name || '').toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+            return variant && variant === key;
+        });
+    }
     const path = hit && hit.storage_path;
     if (path && path !== 'COMING_SOON' && String(path).indexOf('COMING_SOON/') !== 0 && /\.(jpe?g|png|webp|gif)$/i.test(path)) {
         try {
@@ -237,21 +360,58 @@ function placeOrderPhotoUrl(name) {
             if (pub && pub.data && pub.data.publicUrl) return pub.data.publicUrl;
         } catch (err) {}
     }
+    // Local media fallbacks — same coverage wholesale catalog uses when gallery misses
     const rules = [
+        { match: /thin green line/i, file: 'Green Line Bully Stick (Full picture).jpg' },
+        { match: /regular green line/i, file: 'Green Line Reg Bully Stick.jpg' },
         { match: /green line|monster/i, file: 'Green Line Bully Stick (Full picture).jpg' },
         { match: /bully cane/i, file: 'Bully Canes .jpg' },
         { match: /braided bully/i, file: 'Braided Bully (Full Picture).jpg' },
+        { match: /12.?[”"].*euro bully/i, file: 'Euro Bully Stick 12in .jpg' },
         { match: /euro bully/i, file: 'Euro Bully Stick 6 in. .jpg' },
-        { match: /corium|collagen/i, file: 'Beef Wrapped Corium Sticks (Full Product).jpg' },
-        { match: /lung flip|buffalo bite/i, file: 'Beef Lung Flips (Full Product).jpg' },
-        { match: /lamb lung/i, file: 'Lamb Lung (Full Product).jpg' },
+        { match: /chicken jerky/i, file: 'Chicken Jerky (Full Shot).jpg' },
+        { match: /turkey jerky stuffed|stuffed buffalo/i, file: 'Stuffed Buffalo Bone (End Shot).jpg' },
+        { match: /turkey jerky/i, file: 'Turkey Jerky (Full Shot).jpg' },
+        { match: /elky.*stuffed buffalo/i, file: 'Elk Jerky Stuffed Buffalo Bone (Close up of Jerky).jpg' },
         { match: /elky training/i, file: 'Jerky Squares Full Product shot.jpg' },
-        { match: /elky/i, file: 'Elky Sticks  (Full Shot).jpg' },
-        { match: /jerky/i, file: 'Turkey Jerky (Full Shot).jpg' }
+        { match: /elky jerky|elky sticks/i, file: 'Elky Sticks  (Full Shot).jpg' },
+        { match: /beef jerky/i, file: 'Elky Sticks  (Full Shot).jpg' },
+        { match: /hairy beef ear|hairy cow ear/i, file: 'Hairy Cow Ears (Full Product).jpg' },
+        { match: /vanilla cow ear/i, file: 'Vanilla Cow Ear (Full Shot).jpg' },
+        { match: /buffalo ear/i, file: 'Buffalo Ears (Full Product Shot).jpg' },
+        { match: /pig ear/i, file: 'Pig Ear (Full Shot).jpg' },
+        { match: /rabbit ear|bunny ear/i, file: 'Rabbitt ears (full product).jpg' },
+        { match: /rabbit feet|bunny feet/i, file: 'Rabbit Feet (Full Product Shot).jpg' },
+        { match: /cow ear/i, file: 'Vanilla Cow Ear (Full Shot).jpg' },
+        { match: /peanut butter.*rollio/i, file: 'Peanut Butter Rollio (Full Shot).jpg' },
+        { match: /honey smoked phat.*rollio|phat.*honey/i, file: 'Honey Smoked Phat Rollio (Full Shot).jpg' },
+        { match: /vanilla phat.*rollio|phat.*vanilla/i, file: 'Vanilla Phat Rollio 6 in. .jpg' },
+        { match: /phat.*rollio/i, file: 'Phat Rollio (Full Shot).jpg' },
+        { match: /honey smoked.*rollio/i, file: 'Honey Smoked Rollio (Upright).jpg' },
+        { match: /vanilla.*rollio/i, file: 'Vanilla Rollio.jpg' },
+        { match: /rollio/i, file: 'Regular Rollio 12in. (Full Product).jpg' },
+        { match: /cheek slab/i, file: 'Beef Cheek Slab (Full Shot).jpg' },
+        { match: /chunky cheek/i, file: 'Chunky Chow Cheek Pieces.jpg' },
+        { match: /duck neck/i, file: 'Duck Neck (full shot).jpg' },
+        { match: /duck head/i, file: 'Duck heads (Full Shot).jpg' },
+        { match: /duck feet|duck foot/i, file: 'Duck Feet (Multiple).jpg' },
+        { match: /goose neck/i, file: 'Goose Neck (Full Shot).jpg' },
+        { match: /chicken feet/i, file: 'Chicken Feet (full Shot).jpg' },
+        { match: /super meaty beef tendon/i, file: 'Super Meaty Beef Tendons.jpg' },
+        { match: /corium|collagen/i, file: 'Beef Wrapped Corium (Full Shot).jpg' },
+        { match: /paddywack/i, file: 'Beef Tendon 6in. (Full Shot).jpg' },
+        { match: /beef lung|lung flip/i, file: 'Beef Lung (Full Poduct).jpg' },
+        { match: /lamb lung/i, file: 'Lamb Lung (Full Product).jpg' },
+        { match: /trachea/i, file: 'Beef Trachea 12in (Full Product).jpg' },
+        { match: /buffalo horn/i, file: 'Buffalo Horn.jpg' },
+        { match: /rams horn|ram'?s horn/i, file: 'Rams Horn (Full Product).jpg' },
+        { match: /buffalo knuckle|meaty buffalo bone/i, file: 'Buffalo End Bone (Full Product) .jpg' },
+        { match: /femur/i, file: 'Large Femur Bone (Full Product).jpg' },
+        { match: /hide donut|braided usa hide|pressed ring/i, file: 'Large Hide Ring (Full Product).jpg' }
     ];
     const raw = product;
     const rule = rules.find(function (item) { return item.match.test(raw); });
-    return rule ? ('media/' + rule.file) : '';
+    return rule ? encodeURI('media/' + rule.file) : '';
 }
 
 function searchPlaceOrderProducts() {
@@ -1186,6 +1346,9 @@ window.togglePlaceOrderPackaging = togglePlaceOrderPackaging;
 window.placeOrderForCustomer = placeOrderForCustomer;
 window.hidePlaceOrderModal = hidePlaceOrderModal;
 window.loadPlaceOrderPhotos = loadPlaceOrderPhotos;
+window.placeOrderPhotoFamilyAlias = placeOrderPhotoFamilyAlias;
+window.placeOrderPhotoRowForFamily = placeOrderPhotoRowForFamily;
+window.placeOrderPhotoFuzzyFamily = placeOrderPhotoFuzzyFamily;
 window.placeOrderPhotoUrl = placeOrderPhotoUrl;
 window.searchPlaceOrderProducts = searchPlaceOrderProducts;
 window.addProductToPlaceOrderQty = addProductToPlaceOrderQty;
