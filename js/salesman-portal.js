@@ -63,6 +63,22 @@ var supabaseClient = window.supabaseClient;
                 ? ('Jonathan (Operating as ' + (viewAsName || 'Brian') + ')')
                 : 'Jonathan (Sales View)')
             : (profile.full_name || profile.email);
+        // If they just set a permanent password this session, do not re-lock the portal
+        // when the profile row has not cleared yet.
+        const passwordJustChanged = sessionStorage.getItem('salesmanPasswordChanged') === '1';
+        let mustChange = !!profile.must_change_password;
+        if (passwordJustChanged) {
+            mustChange = false;
+            if (profile.must_change_password && profile.id) {
+                try {
+                    await supabaseClient
+                        .from('profiles')
+                        .update({ must_change_password: false })
+                        .eq('id', profile.id);
+                } catch (_) {}
+            }
+            sessionStorage.removeItem('salesmanPasswordChanged');
+        }
         const refreshed = {
             id: profile.id,
             username: seatEmail,
@@ -73,7 +89,7 @@ var supabaseClient = window.supabaseClient;
             email: seatEmail,
             viewAsSalesmanEmail: viewingAsSalesman ? viewAsEmail : '',
             viewAsSalesmanName: viewingAsSalesman ? viewAsName : '',
-            mustChangePassword: !!profile.must_change_password,
+            mustChangePassword: mustChange,
             loginTime: prev.loginTime || new Date().toISOString(),
             supabase: true,
             isViewAs: viewingAsSalesman
@@ -365,6 +381,20 @@ function getCurrentUser() {
     }
 }
 
+function showPasswordChangeModal() {
+    const modal = document.getElementById('password-change-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+}
+
+function hidePasswordChangeModal() {
+    const modal = document.getElementById('password-change-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+}
+
 async function submitPasswordChange() {
     const p1 = document.getElementById('new-password')?.value || '';
     const p2 = document.getElementById('confirm-password')?.value || '';
@@ -402,11 +432,12 @@ async function submitPasswordChange() {
             }
         }
 
-        // Clear local flag so this session continues
+        // Clear local flag so this session continues even if the profile write lagged
         user.mustChangePassword = false;
         localStorage.setItem('currentUser', JSON.stringify(user));
+        sessionStorage.setItem('salesmanPasswordChanged', '1');
 
-        document.getElementById('password-change-modal')?.classList.add('hidden');
+        hidePasswordChangeModal();
         location.reload();
     } catch (err) {
         console.error(err);
@@ -416,6 +447,9 @@ async function submitPasswordChange() {
         }
     }
 }
+
+window.showPasswordChangeModal = showPasswordChangeModal;
+window.submitPasswordChange = submitPasswordChange;
 
 function goToAdminView() {
     try {
@@ -472,6 +506,56 @@ function displayCurrentUser() {
 
 // ================== LOGIN ==================
 
+function isAssortmentOnlySalesman(record) {
+    if (!record) return false;
+    const status = String(record.priceSheetStatus || '').toLowerCase().trim();
+    return record.assortmentAccess === true && status !== 'approved';
+}
+
+function activateSalesmanTab(tabName) {
+    const btn = document.querySelector('.tab-btn[data-tab="' + tabName + '"]');
+    const panel = document.getElementById('tab-' + tabName);
+    if (!btn || !panel) return;
+
+    document.querySelectorAll('.tab-content').forEach(function (el) {
+        el.style.display = 'none';
+    });
+    document.querySelectorAll('.tab-btn').forEach(function (b) {
+        b.classList.remove('active');
+    });
+    panel.style.display = 'block';
+    btn.classList.add('active');
+}
+
+async function applyAssortmentOnlyMode(record) {
+    const assortmentOnly = isAssortmentOnlySalesman(record);
+    const restrictedTabs = ['customers', 'proposals', 'order-history', 'customer-info'];
+
+    restrictedTabs.forEach(function (tab) {
+        const btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
+        if (btn) btn.style.display = assortmentOnly ? 'none' : '';
+    });
+
+    const subtitle = document.getElementById('portal-subtitle');
+    if (subtitle) {
+        subtitle.textContent = assortmentOnly
+            ? 'Assortment access • Pricing not approved yet'
+            : 'Sales & Admin Portal • Donegal Natural';
+    }
+
+    const initialBtn = document.getElementById('initial-sheet-tab');
+    if (assortmentOnly && initialBtn) {
+        initialBtn.style.display = '';
+        initialBtn.textContent = 'Assortment';
+        activateSalesmanTab('initial-sheet');
+        if (typeof renderInitialPriceSheet === 'function') {
+            await renderInitialPriceSheet();
+        }
+    }
+
+    return assortmentOnly;
+}
+
 async function showPortal() {
     // Removed reference to deleted #login-view
     document.getElementById("portal-view").style.display = "block";
@@ -486,15 +570,18 @@ async function showPortal() {
     loadCustomerSubmissions();
 
     // Load from Supabase (or localStorage fallback) then show the Initial Pricing Sheet tab if needed
-    await getMySalesmanRecord();
+    const record = await getMySalesmanRecord();
     await updateInitialSheetTabVisibility();
+    await applyAssortmentOnlyMode(record);
 
     const adminDashboard = document.getElementById("admin-dashboard");
-    if (isHeadAdmin()) {
-        adminDashboard.style.display = "block";
-        updateAdminDashboard();
-    } else {
-        adminDashboard.style.display = "none";
+    if (adminDashboard) {
+        if (isHeadAdmin()) {
+            adminDashboard.style.display = "block";
+            updateAdminDashboard();
+        } else {
+            adminDashboard.style.display = "none";
+        }
     }
 }
 
@@ -1083,7 +1170,18 @@ function dismissNewProductAlert() {
 }
 
 
-window.onload = function() {
+function salesmanPortalShellVisible() {
+    const portal = document.getElementById('portal-view');
+    const modal = document.getElementById('password-change-modal');
+    const portalOpen = !!(portal && portal.style.display && portal.style.display !== 'none');
+    const modalOpen = !!(modal && !modal.classList.contains('hidden'));
+    return portalOpen || modalOpen;
+}
+
+async function bootSalesmanPortal() {
+    if (window._salesmanPortalBooted) return;
+    window._salesmanPortalBooted = true;
+
     const user = getCurrentUser();
 
     if (!user || (user.role !== "salesman" && user.role !== "admin")) {
@@ -1093,13 +1191,24 @@ window.onload = function() {
 
     currentUser = user;
 
-    // Force password change on first login
-    if (user.mustChangePassword) {
-        document.getElementById('password-change-modal')?.classList.remove('hidden');
+    // Force password change on first login. Do not wait for window.onload —
+    // external scripts (Maps, etc.) can delay or prevent onload and leave a blank shell.
+    const passwordJustChanged = sessionStorage.getItem('salesmanPasswordChanged') === '1';
+    if (user.mustChangePassword && !passwordJustChanged) {
+        showPasswordChangeModal();
         return; // stop portal init until password is changed
     }
 
-    showPortal();
+    try {
+        await showPortal();
+    } catch (err) {
+        console.error('showPortal failed:', err);
+        // Still keep the shell visible so the salesman is not stuck on a blank page
+        const portal = document.getElementById('portal-view');
+        const userInfo = document.getElementById('user-info');
+        if (portal) portal.style.display = 'block';
+        if (userInfo) userInfo.style.display = 'flex';
+    }
 
     if (typeof checkNewAssignedCustomers === 'function') {
         setTimeout(checkNewAssignedCustomers, 600);
@@ -1107,4 +1216,14 @@ window.onload = function() {
     if (typeof checkNewProductAlert === 'function') {
         setTimeout(checkNewProductAlert, 700);
     }
-};
+}
+
+// Deferred script = DOM is already parsed. Do not wait for window.onload.
+bootSalesmanPortal();
+window.addEventListener('load', function () {
+    // Safety net if boot marked itself done but neither portal nor password modal appeared
+    if (!salesmanPortalShellVisible()) {
+        window._salesmanPortalBooted = false;
+        bootSalesmanPortal();
+    }
+});

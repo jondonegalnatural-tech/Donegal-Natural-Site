@@ -860,8 +860,11 @@ async function updateInitialSheetTabVisibility() {
     }
 
     // Show only when status is explicitly required/pending AND they don't already have approved pricing
-    if ((status === "required" || status === "pending") && !hasApprovedSheet) {
+    // Assortment-only salesmen also keep this tab — it is their product browse view.
+    const assortmentOnly = !!(record && record.assortmentAccess === true && status !== "approved");
+    if (((status === "required" || status === "pending") && !hasApprovedSheet) || assortmentOnly) {
         tabBtn.style.display = "";
+        tabBtn.textContent = assortmentOnly ? "Assortment" : "Initial Pricing Sheet";
     } else {
         tabBtn.style.display = "none";
     }
@@ -956,10 +959,27 @@ async function renderInitialPriceSheet() {
             <div class="bg-[#f8f4eb] border-2 border-[#6B4423] rounded-xl p-4 mb-4">
                 <p class="font-semibold brand-green">Full assortment granted — company pricing hidden</p>
                 <p class="text-sm text-[#6B4423] mt-1">
-                    You can see every active product. Enter your own prices below. Company catalog prices are not shown.
+                    Browse every active product below. Company catalog prices are not shown.
+                    Enter your proposed prices when ready, then submit for approval.
                 </p>
             </div>
         `;
+    }
+
+    const initialHeading = document.querySelector('#tab-initial-sheet h2');
+    const initialBlurb = document.querySelector('#tab-initial-sheet .section-card > div > div > p');
+    if (hideCatalogPricing) {
+        if (initialHeading) initialHeading.textContent = 'Company Assortment';
+        if (initialBlurb) {
+            initialBlurb.textContent =
+                'Your full product assortment. Pricing stays hidden until an admin approves your sheet.';
+        }
+    } else {
+        if (initialHeading) initialHeading.textContent = 'Initial Pricing Sheet';
+        if (initialBlurb) {
+            initialBlurb.textContent =
+                'Review catalog prices, adjust if needed, select items, then submit for admin approval. Prices below catalog will be flagged.';
+        }
     }
 
     html += `
