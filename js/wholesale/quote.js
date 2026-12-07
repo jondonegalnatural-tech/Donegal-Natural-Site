@@ -18,9 +18,21 @@ function showPackagedItemModal(name, price, cs, category, image = null, healthBe
     modal.id = 'add-to-quote-modal';
     modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[999]';
 
-    const imagePath = image || 'media/placeholder-bully-stick.png';
+    const imagePath = image && String(image).indexOf('placeholder-bully-stick') === -1
+        ? image
+        : '';
+    const comingSoon = !imagePath ||
+        (typeof isWholesaleComingSoon === 'function' && isWholesaleComingSoon(name));
 
-    let imageHTML = `
+    let imageHTML = comingSoon
+        ? `
+        <div class="mb-4 flex justify-center">
+            <div class="w-full max-w-xs h-40 rounded-xl bg-[#8a8680] text-white text-sm font-bold flex items-center justify-center text-center px-4">
+                Photograph Coming Soon
+            </div>
+        </div>
+    `
+        : `
         <div class="mb-4 flex justify-center">
             <img src="${escapeHtml(imagePath)}" alt="${escapeHtml(name)}" class="max-h-40 rounded-xl object-contain border border-[#d4b78f]">
         </div>
