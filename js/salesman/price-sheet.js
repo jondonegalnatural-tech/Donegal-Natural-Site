@@ -223,6 +223,29 @@ function salesmanSheetItemKey(name) {
     return family + ' ' + flavor + ' ' + String(length).padStart(4, '0') + ' ' + String(pack).padStart(4, '0') + ' ' + raw;
 }
 
+function salesmanProductPhotoHtml(name, sizePx) {
+    const size = sizePx || 56;
+    let url = '';
+    if (typeof placeOrderPhotoUrl === 'function') {
+        url = placeOrderPhotoUrl(name) || '';
+    }
+    if (!url) {
+        return '<span class="inline-block flex-shrink-0 rounded-lg bg-[#f8f4eb] border border-[#e5d5c0]" style="width:' +
+            size + 'px;height:' + size + 'px;" aria-hidden="true"></span>';
+    }
+    const safe = String(url).replace(/"/g, '&quot;');
+    return '<img src="' + safe + '" alt="" loading="lazy" decoding="async" ' +
+        'class="flex-shrink-0 rounded-lg bg-[#f8f4eb] border border-[#e5d5c0] object-contain" ' +
+        'style="width:' + size + 'px;height:' + size + 'px;" ' +
+        'onerror="this.onerror=null;this.style.visibility=\'hidden\'">';
+}
+
+async function ensureSalesmanProductPhotos() {
+    if (typeof loadPlaceOrderPhotos === 'function') {
+        await loadPlaceOrderPhotos();
+    }
+}
+
 async function renderPriceSheet() {
     const list = document.getElementById("price-sheet-list");
     const updatedEl = document.getElementById("price-sheet-updated");
@@ -236,6 +259,7 @@ async function renderPriceSheet() {
 
     const email = (user.email || "").toLowerCase().trim();
     list.innerHTML = `<p class="text-sm text-[#6B4423]">Loading price sheet...</p>`;
+    await ensureSalesmanProductPhotos();
 
     try {
         const { data: sheet, error } = await supabaseClient
@@ -269,6 +293,11 @@ async function renderPriceSheet() {
                 updatedEl.textContent = (updatedEl.textContent ? updatedEl.textContent + ' · ' : '') +
                     'Full assortment · pricing not approved';
             }
+        }
+
+        const accountSheetTitle = document.getElementById('salesman-account-sheet-title');
+        if (accountSheetTitle) {
+            accountSheetTitle.textContent = assortmentOnly ? 'My Assortment' : 'My Price Sheet';
         }
 
         // Cache for Print / Export
@@ -348,7 +377,12 @@ async function renderPriceSheet() {
             grouped[cat].forEach(function (row) {
                 tableHtml += `
                     <tr class="border-b border-[#e5d5c0]">
-                        <td class="p-3">${escapeHtml(salesmanDisplayName(row.name))}</td>
+                        <td class="p-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                ${salesmanProductPhotoHtml(row.name, 48)}
+                                <span class="min-w-0">${escapeHtml(salesmanDisplayName(row.name))}</span>
+                            </div>
+                        </td>
                         <td class="p-3 text-[#6B4423]">${escapeHtml(row.caseSize || '—')}</td>
                         <td class="p-3 text-right font-semibold brand-green whitespace-nowrap">${row.priceText}</td>
                     </tr>
@@ -364,7 +398,12 @@ async function renderPriceSheet() {
             unmatched.forEach(function (row) {
                 tableHtml += `
                     <tr class="border-b border-[#e5d5c0]">
-                        <td class="p-3">${escapeHtml(salesmanDisplayName(row.name))}</td>
+                        <td class="p-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                ${salesmanProductPhotoHtml(row.name, 48)}
+                                <span class="min-w-0">${escapeHtml(salesmanDisplayName(row.name))}</span>
+                            </div>
+                        </td>
                         <td class="p-3 text-[#6B4423]">—</td>
                         <td class="p-3 text-right font-semibold brand-green whitespace-nowrap">${row.priceText}</td>
                     </tr>
@@ -879,9 +918,12 @@ async function renderInitialPriceSheet() {
         return;
     }
 
+    await ensureSalesmanProductPhotos();
+
     const record = await getMySalesmanRecord();
     const isPending = record && String(record.priceSheetStatus || '').toLowerCase() === 'pending';
     const hideCatalogPricing = !!(record && record.assortmentAccess);
+    const photoSize = hideCatalogPricing ? 64 : 52;
 
     // If pending, load the existing Pending initialPriceSheet so the salesman can still edit it
     window._pendingInitialProposalId = null;
@@ -1054,6 +1096,7 @@ async function renderInitialPriceSheet() {
                            class="initial-sheet-check w-4 h-4 accent-[#1E4D2B]"
                            data-name="${safeName}"
                            checked>
+                    ${salesmanProductPhotoHtml(p.name, photoSize)}
                     <div class="flex-1 min-w-[160px]">
                         <p class="text-sm font-semibold brand-green">${p.name}</p>
                         <p class="text-xs text-[#6B4423]">${metaLine}</p>
@@ -1354,6 +1397,8 @@ async function submitInitialPriceSheet() {
 
 window.brianPackCategories = brianPackCategories;
 window.salesmanSheetItemKey = salesmanSheetItemKey;
+window.salesmanProductPhotoHtml = salesmanProductPhotoHtml;
+window.ensureSalesmanProductPhotos = ensureSalesmanProductPhotos;
 window.renderPriceSheet = renderPriceSheet;
 window.filterSalesmanPriceSheetList = filterSalesmanPriceSheetList;
 window.filterInitialPriceSheetList = filterInitialPriceSheetList;
