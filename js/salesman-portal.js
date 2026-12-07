@@ -527,6 +527,38 @@ function activateSalesmanTab(tabName) {
     btn.classList.add('active');
 }
 
+function updateViewAsBanner(record) {
+    const banner = document.getElementById('view-as-banner');
+    const titleEl = document.getElementById('view-as-banner-title');
+    const subEl = document.getElementById('view-as-banner-sub');
+    if (!banner) return;
+
+    const user = getCurrentUser() || currentUser || {};
+    const viewingAs = !!(user.isViewAs || localStorage.getItem('originalAdminUser'));
+    if (!viewingAs) {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    const seatName = user.viewAsSalesmanName
+        || localStorage.getItem('viewAsSalesmanName')
+        || user.fullName
+        || user.email
+        || 'salesman';
+    const assortmentOnly = isAssortmentOnlySalesman(record);
+    if (titleEl) {
+        titleEl.textContent = assortmentOnly
+            ? ('Previewing Assortment View — ' + seatName)
+            : ('Previewing Sales Portal — ' + seatName);
+    }
+    if (subEl) {
+        subEl.textContent = assortmentOnly
+            ? 'This is the assortment-only experience (product photos, no company pricing).'
+            : 'This is exactly what that salesman sees in their portal.';
+    }
+    banner.classList.remove('hidden');
+}
+
 async function applyAssortmentOnlyMode(record) {
     const assortmentOnly = isAssortmentOnlySalesman(record);
     const restrictedTabs = ['customers', 'proposals', 'order-history', 'customer-info'];
@@ -542,6 +574,8 @@ async function applyAssortmentOnlyMode(record) {
             ? 'Assortment access • Pricing not approved yet'
             : 'Sales & Admin Portal • Donegal Natural';
     }
+
+    updateViewAsBanner(record);
 
     const initialBtn = document.getElementById('initial-sheet-tab');
     if (assortmentOnly && initialBtn) {
@@ -573,6 +607,8 @@ async function showPortal() {
     const record = await getMySalesmanRecord();
     await updateInitialSheetTabVisibility();
     await applyAssortmentOnlyMode(record);
+    // Keep the banner updated even when the salesman is not assortment-only
+    updateViewAsBanner(record);
 
     const adminDashboard = document.getElementById("admin-dashboard");
     if (adminDashboard) {
