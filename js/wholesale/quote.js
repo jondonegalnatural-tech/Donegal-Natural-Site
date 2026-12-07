@@ -45,7 +45,7 @@ function showPackagedItemModal(name, price, cs, category, image = null, healthBe
             ${imageHTML}
 
             <p class="font-semibold text-lg mb-1">${escapeHtml(wholesaleDisplayName(name))}</p>
-            <p class="text-sm text-[#6B4423] mb-1">${escapeHtml(formatCardMeta({ price: price, cs: cs }))}</p>
+            <p class="text-sm text-[#6B4423] mb-1">${escapeHtml(formatCardMeta({ name: name, price: price, cs: cs }))}</p>
             <p class="text-[11px] leading-snug text-[#6B4423] mb-4">Order any quantity — a full case is not required.</p>
 
             ${(function () {
@@ -61,7 +61,7 @@ function showPackagedItemModal(name, price, cs, category, image = null, healthBe
             ${benefitsHTML}
 
             <div class="mb-4">
-                <label class="block text-sm font-medium mb-1">Quantity</label>
+                <label class="block text-sm font-medium mb-1">Quantity${(typeof isSoldByThePound === 'function' && isSoldByThePound(name)) ? ' (lbs)' : ''}</label>
                 <input type="number" id="quote-quantity" value="1" min="1" autofocus
                        class="w-full border-2 border-[#6B4423] rounded-xl px-4 py-2 text-lg">
             </div>
@@ -172,7 +172,9 @@ async function persistOpenQuoteNow() {
 function quoteItemsFromOpenQuoteRows(rows) {
     return (rows || []).map(function (item) {
         const name = item.product || item.name || '';
-        const price = item.displayPrice || (item.unitPrice != null ? ('$' + Number(item.unitPrice).toFixed(2)) : (item.price || ''));
+        const price = (typeof withPriceUnit === 'function')
+            ? withPriceUnit(name, item.displayPrice || (item.unitPrice != null ? ('$' + Number(item.unitPrice).toFixed(2)) : (item.price || '')))
+            : (item.displayPrice || (item.unitPrice != null ? ('$' + Number(item.unitPrice).toFixed(2)) : (item.price || '')));
         return {
             name: name,
             displayName: item.displayName || name,
@@ -327,10 +329,11 @@ function addToQuote(name, price, cs, quantity) {
         return;
     }
     const qty = parseInt(quantity) || 1;
+    const priced = (typeof withPriceUnit === 'function') ? withPriceUnit(name, price) : price;
 
     quoteItems.push({
         name: name,
-        price: price,
+        price: priced,
         cs: cs,
         quantity: qty,
         isMarketPrice: isWholesaleMarketProduct(name)
@@ -369,7 +372,8 @@ function updateQuoteSidebar() {
         div.className = 'bg-[#f8f4eb] border border-[#d4b78f] rounded-xl p-3 mb-2 text-sm';
 
         const isMarketPrice = !!(item.isMarketPrice || String(item.price || '').toLowerCase().includes('market'));
-        const isPerLb = String(item.price || '').toLowerCase().includes('/lb');
+        const isPerLb = (typeof isSoldByThePound === 'function' && isSoldByThePound(item.name))
+            || String(item.price || '').toLowerCase().includes('/lb');
         const numericPrice = parseFloat(String(item.price || '').replace(/[^0-9.]/g, '')) || 0;
 
         let priceInfo = '';
@@ -850,7 +854,7 @@ function openQuoteConfirmModal() {
             <div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #f0e6d6;padding-bottom:8px;margin-bottom:8px;">
                 <div style="min-width:0;">
                     <p style="font-weight:600;color:#1E4D2B;margin:0;">${escapeHtml(wholesaleDisplayName(item.name || 'Item'))}</p>
-                    <p style="font-size:12px;color:#6B4423;margin:2px 0 0;">Qty ${qty}${(!hideWholesaleCaseCounts() && item.cs) ? ' · ' + escapeHtml(item.cs) : ''}</p>
+                    <p style="font-size:12px;color:#6B4423;margin:2px 0 0;">Qty ${qty} ${(typeof orderQuantityLabel === 'function' ? orderQuantityLabel(item.name) : 'units')}${(!hideWholesaleCaseCounts() && item.cs) ? ' · ' + escapeHtml(item.cs) : ''}</p>
                     ${isMarket ? '<p style="font-size:11px;color:#c2410c;margin:4px 0 0;">' + MARKET_PRICE_DISCLAIMER + '</p>' : ''}
                 </div>
                 <p style="font-weight:600;color:#1E4D2B;white-space:nowrap;margin:0;">${lineLabel}</p>

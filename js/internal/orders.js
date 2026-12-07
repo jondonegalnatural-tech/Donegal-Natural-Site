@@ -2148,7 +2148,11 @@ function renderOrderProductSearch() {
         const safeName = p.name.replace(/'/g, "\\'");
         const priceText = p.isMarketPrice
             ? 'Market'
-            : (p.unitPrice != null ? ('$' + Number(p.unitPrice).toFixed(2)) : '—');
+            : (p.unitPrice != null
+                ? ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(p.unitPrice, p.name)
+                    : ('$' + Number(p.unitPrice).toFixed(2)))
+                : '—');
         return `
             <button type="button"
                     onclick="selectOrderProduct('${safeName}')"
@@ -2177,7 +2181,11 @@ function selectOrderProduct(productName) {
         caseSize: catalog?.caseSize || '',
         unitPrice: catalog && !catalog.isMarketPrice ? Number(catalog.unitPrice) : null,
         displayPrice: catalog
-            ? (catalog.isMarketPrice ? 'Market Price' : ('$' + Number(catalog.unitPrice).toFixed(2)))
+            ? (catalog.isMarketPrice
+                ? 'Market Price'
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(catalog.unitPrice, productName)
+                    : ('$' + Number(catalog.unitPrice).toFixed(2))))
             : '',
         isMarketPrice: !!(catalog && catalog.isMarketPrice)
     });
@@ -2232,7 +2240,7 @@ function renderNewOrderSelectedList(skipFocus) {
                     <span class="block text-sm font-bold brand-green">${lineText}</span>
                 </div>
                 ${priceField}
-                <label class="text-xs text-[#6B4423]">Units</label>
+                <label class="text-xs text-[#6B4423]">${(typeof isSoldByThePound === 'function' && isSoldByThePound(p.name)) ? 'Lbs' : 'Units'}</label>
                 <input type="number" min="1" value="${p.quantity}"
                        class="new-order-qty w-20 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-sm text-center"
                        onchange="updateOrderProductQty(${index}, this.value)">

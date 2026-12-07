@@ -1027,7 +1027,11 @@ async function renderCustomerPricingEditor() {
             const startVal = (draft != null && !isNaN(Number(draft)))
                 ? Number(draft).toFixed(2)
                 : (base != null ? Number(base).toFixed(2) : '');
-            const baseLabel = base != null ? ('$' + Number(base).toFixed(2)) : 'Market';
+            const baseLabel = base != null
+                ? ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(base, p.name)
+                    : ('$' + Number(base).toFixed(2)))
+                : 'Market';
             const safeName = p.name.replace(/"/g, '&quot;');
             const safeNameJs = p.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const nickMap = window._customerPricingDisplayNames || {};
@@ -1054,6 +1058,7 @@ async function renderCustomerPricingEditor() {
                                    data-base="${base === null || base === undefined ? '' : base}"
                                    oninput="onCustomerPriceInput(this)">
                         </div>
+                        ${(typeof isSoldByThePound === 'function' && isSoldByThePound(p.name)) ? '<span class="text-xs font-semibold text-[#6B4423]">/lb</span>' : ''}
                         <span class="cp-flag text-xs text-red-600 font-semibold hidden">±5% from base</span>
                     </div>
                 </div>

@@ -483,7 +483,12 @@ function searchPlaceOrderProducts() {
     resultsEl.innerHTML = rows.map(function (p, idx) {
         const oos = typeof isSalesmanOos === 'function' && isSalesmanOos(p.name);
         const oosText = oos ? (salesmanOosLabel(p.name) || 'Out of stock') : '';
-        const price = isFinite(p.unitPrice) ? ('$' + p.unitPrice.toFixed(2) + ' each') : '';
+        const price = isFinite(p.unitPrice)
+            ? ((typeof formatMoneyWithUnit === 'function')
+                ? formatMoneyWithUnit(p.unitPrice, p.name).replace('/ea.', ' each')
+                : ('$' + p.unitPrice.toFixed(2) + ' each'))
+            : '';
+        const qtyUnit = (typeof isSoldByThePound === 'function' && isSoldByThePound(p.name)) ? ' lbs' : '';
         const safeName = encodeURIComponent(p.name);
         const cat = p.category || 'Other';
         const header = (cat !== lastCat)
@@ -502,6 +507,7 @@ function searchPlaceOrderProducts() {
             '</div>' +
             '<p class="text-sm font-semibold brand-green whitespace-nowrap">' + escapeHtml(price) + '</p>' +
             '<input type="number" min="1" value="1" class="w-16 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-sm" id="po-grid-qty-' + idx + '">' +
+            (qtyUnit ? ('<span class="text-xs text-[#6B4423]">' + qtyUnit.trim() + '</span>') : '') +
             '<button type="button" class="px-3 py-1 text-xs font-semibold rounded-lg bg-[#1E4D2B] text-[#d4b78f]" ' +
             'onclick="addProductToPlaceOrderQty(decodeURIComponent(\'' + safeName + '\'), (document.getElementById(\'po-grid-qty-' + idx + '\')||{}).value)">' +
             (oos ? 'Add OOS' : 'Add') + '</button>' +
@@ -670,7 +676,9 @@ function resolvePlaceOrderPrice(product) {
                 return {
                     unitPrice: n,
                     isMarketPrice: !!(product && product.isMarketPrice),
-                    displayPrice: '$' + n.toFixed(2)
+                    displayPrice: (typeof withPriceUnit === 'function')
+                        ? withPriceUnit(name, '$' + n.toFixed(2))
+                        : ('$' + n.toFixed(2))
                 };
             }
         }
@@ -681,7 +689,9 @@ function resolvePlaceOrderPrice(product) {
     return {
         unitPrice: Number(product && product.unitPrice),
         isMarketPrice: false,
-        displayPrice: '$' + Number(product && product.unitPrice).toFixed(2)
+        displayPrice: (typeof withPriceUnit === 'function')
+            ? withPriceUnit(product && product.name, '$' + Number(product && product.unitPrice).toFixed(2))
+            : ('$' + Number(product && product.unitPrice).toFixed(2))
     };
 }
 
@@ -879,7 +889,12 @@ function renderPlaceOrderItems(skipFocus) {
         const qtyN = Number(item.quantity) || 0;
         const unitN = Number(item.unitPrice);
         const lineTotal = isFinite(unitN) ? (unitN * qtyN) : 0;
-        const unitText = isFinite(unitN) ? ('$' + unitN.toFixed(2) + ' each') : escapeHtml(item.displayPrice || '');
+        const unitText = isFinite(unitN)
+            ? ((typeof formatMoneyWithUnit === 'function')
+                ? formatMoneyWithUnit(unitN, item.name).replace('/ea.', ' each')
+                : ('$' + unitN.toFixed(2) + ' each'))
+            : escapeHtml(item.displayPrice || '');
+        const qtyWord = (typeof orderQuantityLabel === 'function') ? orderQuantityLabel(item.name) : 'Units';
         const lineText = isFinite(unitN) ? ('$' + lineTotal.toFixed(2)) : '';
         const sub = canEditPrice
             ? (hideCase ? '' : escapeHtml(item.caseSize || ''))
@@ -904,7 +919,7 @@ function renderPlaceOrderItems(skipFocus) {
             <div class="flex items-center justify-between gap-2 mt-2">
                 <div class="flex items-center gap-2">
                     ${priceField}
-                    <label class="text-xs text-[#6B4423]">Units</label>
+                    <label class="text-xs text-[#6B4423]">${qtyWord === 'lbs' ? 'Lbs' : 'Units'}</label>
                     <input type="number"
                            min="1"
                            value="${item.quantity}"
@@ -982,7 +997,9 @@ function updatePlaceOrderPrice(index, value) {
         const n = parseFloat(raw);
         if (isNaN(n) || n < 0) return;
         item.unitPrice = n;
-        item.displayPrice = '$' + n.toFixed(2);
+        item.displayPrice = (typeof withPriceUnit === 'function')
+            ? withPriceUnit(item.name, '$' + n.toFixed(2))
+            : ('$' + n.toFixed(2));
     }
     renderPlaceOrderItems(true);
 }
@@ -1124,12 +1141,17 @@ function openPlaceOrderConfirmModal() {
             }
             const unitText = (isMarket && (item.unitPrice == null || item.unitPrice === ''))
                 ? 'Market'
-                : ('$' + (parseFloat(item.unitPrice) || 0).toFixed(2) + ' ea');
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(parseFloat(item.unitPrice) || 0, item.name || item.product).replace('/ea.', ' ea')
+                    : ('$' + (parseFloat(item.unitPrice) || 0).toFixed(2) + ' ea'));
+            const qtyWord = (typeof orderQuantityLabel === 'function')
+                ? orderQuantityLabel(item.name || item.product)
+                : 'units';
             rows += `
             <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:1px solid #f0e6d6;padding-bottom:8px;margin-bottom:8px;">
                 <div style="min-width:0;flex:1;">
                     <p style="font-weight:600;color:#1E4D2B;margin:0;">${escapeHtml(orderLineDisplayName(item))}</p>
-                    <p style="font-size:12px;color:#6B4423;margin:2px 0 0;">Qty ${qty}${item.caseSize ? ' · ' + escapeHtml(item.caseSize) : ''} · ${unitText}</p>
+                    <p style="font-size:12px;color:#6B4423;margin:2px 0 0;">Qty ${qty} ${qtyWord}${item.caseSize ? ' · ' + escapeHtml(item.caseSize) : ''} · ${unitText}</p>
                     ${packagingNoteText(item) ? ('<p style="font-size:11px;font-weight:700;color:#6B4423;margin:2px 0 0;">' + escapeHtml(packagingNoteText(item)) + '</p>') : ''}
                 </div>
                 <p style="font-weight:600;color:#1E4D2B;margin:0;white-space:nowrap;">${lineLabel}</p>

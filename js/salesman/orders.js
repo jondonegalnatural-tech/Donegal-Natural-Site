@@ -343,8 +343,8 @@ function createOrderCard(order, showSalesman = false) {
             <div class="flex justify-between text-sm py-1 border-b border-[#eee]">
                 <div class="pr-3">
                     <span class="font-medium">${escapeHtml(item.product || item.name || "Item")}</span>
-                    <span class="text-[#6B4423]"> × ${qty} units</span>
-                    <div class="text-xs text-[#6B4423]">${unitLabel} each</div>
+                    <span class="text-[#6B4423]"> × ${qty} ${(typeof orderQuantityLabel === 'function') ? orderQuantityLabel(item.product || item.name) : 'units'}</span>
+                    <div class="text-xs text-[#6B4423]">${unitLabel} ${(typeof priceUnitWord === 'function') ? priceUnitWord(item.product || item.name) : 'each'}</div>
                 </div>
                 <div class="text-right font-semibold">${lineLabel}</div>
             </div>
@@ -529,7 +529,11 @@ async function openSalesmanOrderInvoice(orderId) {
                 const hasPrice = !isNaN(unit) && unit > 0;
                 const lineTotal = hasPrice ? unit * qty : 0;
                 if (hasPrice) productSubtotal += lineTotal;
-                const unitLabel = hasPrice ? '$' + unit.toFixed(2) : (line.displayPrice || 'Market Price');
+                const unitLabel = hasPrice
+                    ? ((typeof formatMoneyWithUnit === 'function')
+                        ? formatMoneyWithUnit(unit, line.product || line.name).replace('/ea.', '')
+                        : ('$' + unit.toFixed(2)))
+                    : (line.displayPrice || 'Market Price');
                 const totalLabel = hasPrice ? '$' + lineTotal.toFixed(2) : (line.displayPrice || '—');
                 const descHtml = typeof invoiceLineDescriptionHtml === 'function'
                     ? invoiceLineDescriptionHtml(line)
@@ -755,7 +759,11 @@ function renderSalesmanEditItems() {
             const unit = salesmanEditItemUnit(item);
             const qty = salesmanEditItemQty(item);
             const line = unit * qty;
-            const priceLabel = unit > 0 ? ('$' + unit.toFixed(2)) : (item.displayPrice || '—');
+            const priceLabel = unit > 0
+                ? ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(unit, item.product || item.name)
+                    : ('$' + unit.toFixed(2)))
+                : (item.displayPrice || '—');
             return '<div class="flex flex-wrap items-center gap-2 border border-[#d4b78f] rounded-xl px-3 py-2 bg-[#f8f4eb]">' +
                 '<div class="flex-1 min-w-[160px]"><p class="font-semibold text-sm brand-green">' + escapeHtml(item.product) + '</p>' +
                 '<p class="text-xs text-[#6B4423]">' + escapeHtml(priceLabel) + (item.caseSize ? (' · ' + escapeHtml(item.caseSize)) : '') + '</p></div>' +

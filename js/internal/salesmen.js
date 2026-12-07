@@ -591,10 +591,16 @@ function renderCategorizedPriceSheetTable(prices, listEl) {
             const nameAttr = String(row.name || '').replace(/"/g, '&quot;');
             const nameKey = encodeURIComponent(row.name || '');
             const hasPrice = !isNaN(Number(row.price));
+            const pound = typeof isSoldByThePound === 'function' && isSoldByThePound(row.name);
             const priceCell = editing
                 ? ('<input type="number" step="0.01" min="0" class="sps-price w-24 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-right" data-name="' +
-                    nameAttr + '" value="' + (hasPrice ? Number(row.price).toFixed(2) : '') + '">')
-                : ('<span class="font-semibold">' + (hasPrice ? ('$' + Number(row.price).toFixed(2)) : '—') + '</span>');
+                    nameAttr + '" value="' + (hasPrice ? Number(row.price).toFixed(2) : '') + '">' +
+                    (pound ? '<span class="text-xs text-[#6B4423] ml-1">/lb</span>' : ''))
+                : ('<span class="font-semibold">' + (hasPrice
+                    ? ((typeof formatMoneyWithUnit === 'function')
+                        ? formatMoneyWithUnit(row.price, row.name)
+                        : ('$' + Number(row.price).toFixed(2)))
+                    : '—') + '</span>');
             const nick = salesmanSheetDisplayName(row.name);
             const nameCell = editing
                 ? ('<input type="text" class="sps-name w-full border-2 border-[#6B4423] rounded-lg px-2 py-1" data-name="' +
@@ -1231,6 +1237,7 @@ function buildSalesmanSheetExportRows(prices) {
                 Category: cat || 'Other',
                 'Sub Category': catalog.subCategory || '',
                 Product: salesmanSheetDisplayName(name),
+                'Catalog Name': name,
                 'Case Size': catalog.caseSize || '',
                 'Unit Price': isNaN(n) ? '' : n,
                 'Market Price': catalog.isMarketPrice ? 'Yes' : 'No'
@@ -1355,7 +1362,11 @@ function printOpenSalesmanPriceSheet() {
             '<th style="padding:6px 8px;text-align:right;border:1px solid #999;width:90px;">Unit Price</th>' +
             '</tr></thead><tbody>';
         packed.grouped[cat].forEach(function (row) {
-            const price = row['Unit Price'] === '' ? '—' : ('$' + Number(row['Unit Price']).toFixed(2));
+            const price = row['Unit Price'] === ''
+                ? '—'
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(row['Unit Price'], row['Catalog Name'] || row.Product)
+                    : ('$' + Number(row['Unit Price']).toFixed(2)));
             const market = row['Market Price'] === 'Yes' ? ' (Market)' : '';
             body += '<tr>' +
                 '<td style="padding:5px 8px;border:1px solid #ccc;">' + escapeHtml(row.Product) + market + '</td>' +
@@ -1486,7 +1497,10 @@ function exportOpenSalesmanPriceSheetExcel() {
         aoa.push([cat]);
         aoa.push(['Product', 'SKU', 'Case Size', 'Unit Price']);
         packed.grouped[cat].forEach(function (row) {
-            const price = row['Unit Price'] === '' ? '' : Number(row['Unit Price']);
+            const pound = typeof isSoldByThePound === 'function' && isSoldByThePound(row['Catalog Name'] || row.Product);
+            const price = row['Unit Price'] === ''
+                ? ''
+                : (pound ? ('$' + Number(row['Unit Price']).toFixed(2) + '/lb') : Number(row['Unit Price']));
             const market = row['Market Price'] === 'Yes' ? ' (Market)' : '';
             aoa.push([
                 (row.Product || '') + market,
@@ -1595,7 +1609,11 @@ async function exportOpenSalesmanPriceSheetPdf() {
     let cursorY = 100;
     packed.categories.forEach(function (cat) {
         const body = packed.grouped[cat].map(function (row) {
-            const price = row['Unit Price'] === '' ? '—' : ('$' + Number(row['Unit Price']).toFixed(2));
+            const price = row['Unit Price'] === ''
+                ? '—'
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(row['Unit Price'], row['Catalog Name'] || row.Product)
+                    : ('$' + Number(row['Unit Price']).toFixed(2)));
             const market = row['Market Price'] === 'Yes' ? ' (Market)' : '';
             return [String(row.Product || '') + market, String(row['Case Size'] || '—'), price];
         });

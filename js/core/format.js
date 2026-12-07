@@ -56,6 +56,45 @@ window.markInvoiceUpdatedState = markInvoiceUpdatedState;
 window.fmtMoney = fmtMoney;
 window.fmtDate = fmtDate;
 
+// Only these two bulk chunky cheeks are ordered and priced by the pound.
+// Every other item, including other bulk products, stays per each.
+function isSoldByThePound(name) {
+    const n = String(name || '')
+        .toLowerCase()
+        .replace(/[“”"]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return n === 'white chunky cheeks (bulk)' || n === 'vanilla chunky cheeks (bulk)';
+}
+
+function formatMoneyWithUnit(amount, name) {
+    const n = Number(amount);
+    if (!isFinite(n)) return '';
+    return '$' + n.toFixed(2) + (isSoldByThePound(name) ? '/lb' : '/ea.');
+}
+
+function orderQuantityLabel(name) {
+    return isSoldByThePound(name) ? 'lbs' : 'units';
+}
+
+function priceUnitWord(name) {
+    return isSoldByThePound(name) ? 'per lb' : 'each';
+}
+
+function withPriceUnit(name, price) {
+    const raw = String(price || '').trim();
+    if (!raw || /market/i.test(raw)) return raw;
+    if (!isSoldByThePound(name)) return raw;
+    if (/\/lb/i.test(raw)) return raw;
+    return raw.replace(/\/ea\.?$/i, '').replace(/\s+each$/i, '').trim() + '/lb';
+}
+
+window.isSoldByThePound = isSoldByThePound;
+window.formatMoneyWithUnit = formatMoneyWithUnit;
+window.orderQuantityLabel = orderQuantityLabel;
+window.priceUnitWord = priceUnitWord;
+window.withPriceUnit = withPriceUnit;
+
 function showTableLoading(containerId, message) {
     const el = document.getElementById(containerId);
     if (!el) return;

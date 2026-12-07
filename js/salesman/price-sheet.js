@@ -325,7 +325,11 @@ async function renderPriceSheet() {
             const n = Number(raw);
             let priceText = 'Pricing pending';
             if (!assortmentOnly) {
-                if (raw !== '' && raw != null && isFinite(n)) priceText = '$' + n.toFixed(2) + '/ea.';
+                if (raw !== '' && raw != null && isFinite(n)) {
+                    priceText = (typeof formatMoneyWithUnit === 'function')
+                        ? formatMoneyWithUnit(n, name)
+                        : ('$' + n.toFixed(2) + '/ea.');
+                }
                 else priceText = 'Market';
             } else if (raw !== '' && raw != null && isFinite(n)) {
                 // Should not show priced values while assortment-only / unapproved
@@ -562,7 +566,13 @@ function exportPriceSheetExcel() {
         const nicks = window._placeOrderDisplayNames || {};
         grouped[cat].forEach(function (name) {
             const shown = String(nicks[name] || name).trim();
-            aoa.push([shown, brianExcelSku(name), Number(prices[name])]);
+            aoa.push([
+                shown,
+                brianExcelSku(name),
+                (typeof isSoldByThePound === 'function' && isSoldByThePound(name))
+                    ? ('$' + Number(prices[name]).toFixed(2) + '/lb')
+                    : Number(prices[name])
+            ]);
         });
         aoa.push([]);
     });
@@ -644,6 +654,7 @@ async function exportPriceSheetPdf() {
         }
         grouped[cat].push({
             name: nicks[name] || name,
+            catalogName: name,
             caseSize: (catalogByName[name] && catalogByName[name].caseSize) || '',
             price: Number(prices[name])
         });
@@ -702,7 +713,11 @@ async function exportPriceSheetPdf() {
 
     categoryOrder.forEach(function (cat) {
         const body = grouped[cat].map(function (row) {
-            const price = isNaN(row.price) ? '—' : ('$' + row.price.toFixed(2) + '/ea.');
+            const price = isNaN(row.price)
+                ? '—'
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(row.price, row.catalogName || row.name)
+                    : ('$' + row.price.toFixed(2) + '/ea.'));
             return [String(row.name || ''), String(row.caseSize || '—'), price];
         });
         if (cursorY > pageHeight - 120) {
@@ -1072,7 +1087,9 @@ async function renderInitialPriceSheet() {
                 ? ''
                 : (p.isMarketPrice
                     ? "Market Price"
-                    : "$" + Number(p.unitPrice).toFixed(2));
+                    : ((typeof formatMoneyWithUnit === 'function')
+                        ? formatMoneyWithUnit(p.unitPrice, p.name)
+                        : ("$" + Number(p.unitPrice).toFixed(2))));
 
             // Prefer saved draft; otherwise catalog default unless company pricing is hidden
             let startVal = "";
@@ -1114,6 +1131,7 @@ async function renderInitialPriceSheet() {
                                    data-name="${safeName}"
                                    oninput="onInitialPriceInput(this)">
                         </div>
+                        ${(typeof isSoldByThePound === 'function' && isSoldByThePound(p.name)) ? '<span class="text-xs font-semibold text-[#6B4423]">/lb</span>' : ''}
                         <button type="button"
                                 class="initial-save-btn hidden px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#1E4D2B] text-[#d4b78f] hover:bg-[#254a2f]"
                                 data-name="${safeName}"

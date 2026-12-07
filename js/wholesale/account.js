@@ -575,7 +575,8 @@ function exportWholesalePriceListExcel() {
         aoa.push(hideCase ? ['Product', 'Price each'] : ['Product', 'Pack size', 'Price each']);
         meta.grouped[cat].forEach(function (row) {
             const raw = String(row.price || '').replace(/[^0-9.]/g, '');
-            const price = raw === '' ? '' : Number(raw);
+            const pound = typeof isSoldByThePound === 'function' && isSoldByThePound(row.name);
+            const price = raw === '' ? '' : (pound ? ('$' + Number(raw).toFixed(2) + '/lb') : Number(raw));
             const market = row.isMarketPrice ? ' (Market)' : '';
             const name = String(row.display || row.name || '') + market;
             aoa.push(hideCase ? [name, price] : [name, formatPackSize(row.caseSize) || '', price]);
@@ -657,12 +658,12 @@ async function exportWholesalePriceListPdf() {
             return hideCase
                 ? [
                     String(row.display || row.name || '') + market,
-                    String(formatListPrice(row.price, row.isMarketPrice) || '—')
+                    String(formatListPrice(row.price, row.isMarketPrice, row.name) || '—')
                 ]
                 : [
                     String(row.display || row.name || '') + market,
                     String(formatPackSize(row.caseSize) || '—'),
-                    String(formatListPrice(row.price, row.isMarketPrice) || '—')
+                    String(formatListPrice(row.price, row.isMarketPrice, row.name) || '—')
                 ];
         });
         if (cursorY > pageHeight - 120) {
@@ -778,7 +779,7 @@ function openWholesalePriceList(autoPrint) {
                 (row.oos ? '<span class="block text-[11px] text-orange-700">' + escapeHtml(row.oos) + '</span>' : '') +
                 '</td>' +
                 (hideCase ? '' : ('<td class="py-1.5 text-[#6B4423] whitespace-nowrap">' + escapeHtml(formatPackSize(row.caseSize)) + '</td>')) +
-                '<td class="py-1.5 text-right font-semibold brand-green whitespace-nowrap">' + escapeHtml(formatListPrice(row.price, row.isMarketPrice)) + '</td>' +
+                '<td class="py-1.5 text-right font-semibold brand-green whitespace-nowrap">' + escapeHtml(formatListPrice(row.price, row.isMarketPrice, row.name)) + '</td>' +
                 '</tr>';
         });
         html += '</tbody></table>';
