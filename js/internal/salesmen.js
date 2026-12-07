@@ -79,13 +79,22 @@ function showSalesmanDetail(salesmanId = null) {
     if (sheetStatusEl) sheetStatusEl.textContent = statusLabel;
 
     const acceptBtn = document.getElementById('modal-accept-assortment-btn');
+    const previewPortalBtn = document.getElementById('modal-preview-portal-btn');
     if (viewSheetBtn) viewSheetBtn.classList.add('hidden');
     if (resetSheetBtn) resetSheetBtn.classList.add('hidden');
     if (acceptBtn) acceptBtn.classList.add('hidden');
+    if (previewPortalBtn) previewPortalBtn.classList.add('hidden');
     if (sheetCustomersEl) sheetCustomersEl.textContent = '';
 
     if (acceptBtn && !hasAssortment && statusRaw !== 'approved') {
         acceptBtn.classList.remove('hidden');
+    }
+
+    if (previewPortalBtn && (salesman.email || '').trim()) {
+        previewPortalBtn.classList.remove('hidden');
+        previewPortalBtn.innerHTML = hasAssortment && statusRaw !== 'approved'
+            ? '<i class="fas fa-eye mr-1"></i> Preview Assortment View'
+            : '<i class="fas fa-eye mr-1"></i> Preview their Sales Portal';
     }
 
     if (statusRaw === 'approved' || hasAssortment) {
@@ -4334,6 +4343,22 @@ function goToMarshallSalesmanView() {
     goToOperateAsSalesman('Marshall', 'marshallg@comcast.net');
 }
 
+function previewSalesmanPortalFromModal() {
+    const detailModal = document.getElementById('salesman-modal');
+    const salesmanId = detailModal?.dataset?.salesmanId;
+    const salesman = salesmanId
+        ? salesmen.find(s => String(s.id) === String(salesmanId))
+        : null;
+    if (!salesman || !(salesman.email || '').trim()) {
+        alert('No salesman selected.');
+        return;
+    }
+    const name = salesman.name
+        || [salesman.firstName, salesman.lastName].filter(Boolean).join(' ')
+        || salesman.email;
+    goToOperateAsSalesman(name, salesman.email);
+}
+
 function goToCustomerView() {
     try {
         const original = JSON.parse(localStorage.getItem('currentUser') || 'null');
@@ -4364,4 +4389,5 @@ window.goToSalesmanView = goToSalesmanView;
 window.goToOperateAsSalesman = goToOperateAsSalesman;
 window.goToBrianSalesmanView = goToBrianSalesmanView;
 window.goToMarshallSalesmanView = goToMarshallSalesmanView;
+window.previewSalesmanPortalFromModal = previewSalesmanPortalFromModal;
 window.goToCustomerView = goToCustomerView;
