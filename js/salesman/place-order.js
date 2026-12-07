@@ -209,11 +209,29 @@ async function loadPlaceOrderPhotos() {
     }
 }
 
+function placeOrderPhotoFamilyAlias(name) {
+    const n = String(name || '')
+        .toLowerCase()
+        .replace(/[“”"]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    // Most-specific first — mirrors wholesale combined-group ids
+    if (/peanut butter.*rollio|pb[ -]?rollio/.test(n)) return 'pb-rollio';
+    if (/phat.*rollio|rollio.*phat/.test(n)) return 'phat-rollio';
+    if (/honey.*rollio/.test(n)) return 'honey-rollio';
+    if (/vanilla.*rollio/.test(n)) return 'vanilla-rollio';
+    if (/natural.*rollio/.test(n)) return 'natural-rollio';
+    if (/regular.*rollio|(?:^| )rollio\b/.test(n)) return 'regular-rollio';
+    return '';
+}
+
 function placeOrderPhotoUrl(name) {
     const product = String(name || '')
         .replace(/^\d+\s*pack,\s*/i, '')
         .replace(/^\d+(?:-\d+)?\s*["”]?\s*/i, '')
-        .replace(/\bcollagen\b/ig, 'corium');
+        .replace(/\bcollagen\b/ig, 'corium')
+        .replace(/\s*\((?:bulk|display)\)\s*$/i, '')
+        .trim();
     const slug = product.toLowerCase()
         .replace(/[“”"]/g, '')
         .replace(/&/g, ' and ')
@@ -221,15 +239,34 @@ function placeOrderPhotoUrl(name) {
         .replace(/^-+|-+$/g, '')
         .slice(0, 48);
     const key = product.toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const alias = placeOrderPhotoFamilyAlias(name) || placeOrderPhotoFamilyAlias(product);
+    const candidates = [];
+    if (alias) candidates.push(alias);
+    if (slug) candidates.push(slug);
+    // Strip trailing packaging tokens that are not part of gallery family keys
+    if (slug) {
+        candidates.push(slug.replace(/-(?:bulk|display)$/i, ''));
+    }
     const rows = window._placeOrderPhotos || [];
-    const hit = rows.find(function (row) {
-        return (row.family_key === slug || row.linked_family_key === slug) && row.is_card_hero;
-    }) || rows.find(function (row) {
-        return row.family_key === slug || row.linked_family_key === slug;
-    }) || rows.find(function (row) {
-        const variant = String(row.variant_name || '').toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-        return variant && variant === key;
-    });
+    function rowMatchesFamily(row, family) {
+        if (!family) return false;
+        return row.family_key === family || row.linked_family_key === family;
+    }
+    let hit = null;
+    for (let i = 0; i < candidates.length && !hit; i++) {
+        const family = candidates[i];
+        hit = rows.find(function (row) {
+            return rowMatchesFamily(row, family) && row.is_card_hero;
+        }) || rows.find(function (row) {
+            return rowMatchesFamily(row, family);
+        });
+    }
+    if (!hit) {
+        hit = rows.find(function (row) {
+            const variant = String(row.variant_name || '').toLowerCase().replace(/[“”"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+            return variant && variant === key;
+        });
+    }
     const path = hit && hit.storage_path;
     if (path && path !== 'COMING_SOON' && String(path).indexOf('COMING_SOON/') !== 0 && /\.(jpe?g|png|webp|gif)$/i.test(path)) {
         try {
@@ -247,7 +284,15 @@ function placeOrderPhotoUrl(name) {
         { match: /lamb lung/i, file: 'Lamb Lung (Full Product).jpg' },
         { match: /elky training/i, file: 'Jerky Squares Full Product shot.jpg' },
         { match: /elky/i, file: 'Elky Sticks  (Full Shot).jpg' },
-        { match: /jerky/i, file: 'Turkey Jerky (Full Shot).jpg' }
+        { match: /jerky/i, file: 'Turkey Jerky (Full Shot).jpg' },
+        { match: /peanut butter.*rollio/i, file: 'Peanut Butter Rollio (Full Shot).jpg' },
+        { match: /honey smoked phat.*rollio|phat.*honey/i, file: 'Honey Smoked Phat Rollio (Full Shot).jpg' },
+        { match: /vanilla phat.*rollio|phat.*vanilla/i, file: 'Vanilla Phat Rollio 6 in. .jpg' },
+        { match: /phat.*rollio/i, file: 'Phat Rollio (Full Shot).jpg' },
+        { match: /honey smoked.*rollio/i, file: 'Honey Smoked Rollio (Upright).jpg' },
+        { match: /vanilla.*rollio/i, file: 'Vanilla Rollio.jpg' },
+        { match: /natural.*rollio/i, file: 'Regular Rollio 12in. (Full Product).jpg' },
+        { match: /rollio/i, file: 'Regular Rollio 12in. (Full Product).jpg' }
     ];
     const raw = product;
     const rule = rules.find(function (item) { return item.match.test(raw); });
@@ -1186,6 +1231,7 @@ window.togglePlaceOrderPackaging = togglePlaceOrderPackaging;
 window.placeOrderForCustomer = placeOrderForCustomer;
 window.hidePlaceOrderModal = hidePlaceOrderModal;
 window.loadPlaceOrderPhotos = loadPlaceOrderPhotos;
+window.placeOrderPhotoFamilyAlias = placeOrderPhotoFamilyAlias;
 window.placeOrderPhotoUrl = placeOrderPhotoUrl;
 window.searchPlaceOrderProducts = searchPlaceOrderProducts;
 window.addProductToPlaceOrderQty = addProductToPlaceOrderQty;
