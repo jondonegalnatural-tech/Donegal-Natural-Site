@@ -183,7 +183,7 @@
             <!-- Welcome Header -->
             <div class="mb-5 md:mb-8">
                 <h1 class="text-2xl md:text-3xl font-bold brand-green">Welcome back, <span id="welcome-name"></span></h1>
-                <p class="text-sm md:text-base brand-brown">Sales & Admin Portal • Donegal Natural</p>
+                <p id="portal-subtitle" class="text-sm md:text-base brand-brown">Sales & Admin Portal • Donegal Natural</p>
             </div>
 
             <!-- Tabs -->
@@ -1049,7 +1049,8 @@
 </div>
 <!-- Force Password Change Modal (salesman first login) -->
 <div id="password-change-modal"
-     class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] p-4">
+     class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] p-4"
+     style="display: none;">
     <div class="bg-white border-2 border-[#6B4423] rounded-2xl w-full max-w-md p-8">
         <h2 class="text-2xl font-bold brand-green mb-2">Set a permanent password</h2>
         <p class="text-sm text-[#6B4423] mb-6">
