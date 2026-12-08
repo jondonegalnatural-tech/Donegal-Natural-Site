@@ -4,6 +4,10 @@ let currentPlaceOrderCustomer = null;
 let placeOrderItems = [];
 
 function openWalkInPlaceOrder() {
+    if (window._assortmentOnlySeat === true) {
+        alert('This account can only view the assortment. Orders cannot be placed.');
+        return;
+    }
     if (!canPlaceOpenOrder()) {
         alert('Open orders are placed from the Internal portal only.');
         return;
@@ -99,6 +103,11 @@ function togglePlaceOrderPackaging(index, field, on) {
 }
 
 async function placeOrderForCustomer(customerName) {
+    if (window._assortmentOnlySeat === true ||
+        (typeof salesmanSeatCanTransact === 'function' && !(await salesmanSeatCanTransact()))) {
+        alert('This account can only view the assortment. Orders cannot be placed.');
+        return;
+    }
     const walk = document.getElementById('place-order-walkin-fields');
     if (walk) walk.classList.add('hidden');
     const shipWrap = document.getElementById('place-order-shipping-wrap');
@@ -1190,6 +1199,11 @@ async function confirmAndSubmitPlaceOrder() {
 
 async function submitPlaceOrder() {
     if (window._placeOrderSubmitting) return;
+    if (window._assortmentOnlySeat === true ||
+        (typeof salesmanSeatCanTransact === 'function' && !(await salesmanSeatCanTransact()))) {
+        alert('This account can only view the assortment. Orders cannot be submitted.');
+        return;
+    }
     window._placeOrderSubmitting = true;
     try {
         const nameFromField =

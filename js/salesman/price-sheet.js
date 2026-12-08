@@ -923,6 +923,7 @@ async function renderInitialPriceSheet() {
     const record = await getMySalesmanRecord();
     const isPending = record && String(record.priceSheetStatus || '').toLowerCase() === 'pending';
     const hideCatalogPricing = !!(record && record.assortmentAccess);
+    const viewOnly = typeof isAssortmentOnlySalesman === 'function' && isAssortmentOnlySalesman(record);
     const photoSize = hideCatalogPricing ? 64 : 52;
 
     // If pending, load the existing Pending initialPriceSheet so the salesman can still edit it
@@ -1010,7 +1011,13 @@ async function renderInitialPriceSheet() {
 
     const initialHeading = document.querySelector('#tab-initial-sheet h2');
     const initialBlurb = document.querySelector('#tab-initial-sheet .section-card > div > div > p');
-    if (hideCatalogPricing) {
+    if (viewOnly) {
+        if (initialHeading) initialHeading.textContent = 'Assortment';
+        if (initialBlurb) {
+            initialBlurb.textContent =
+                'This account can view the assortment only. Ordering and pricing are not available.';
+        }
+    } else if (hideCatalogPricing) {
         if (initialHeading) initialHeading.textContent = 'Company Assortment';
         if (initialBlurb) {
             initialBlurb.textContent =
@@ -1034,14 +1041,14 @@ async function renderInitialPriceSheet() {
                     class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-[#f8f4eb]">
                 Collapse All
             </button>
-            <button type="button" onclick="selectAllInitialSheet(true)"
+            ${viewOnly ? '' : `<button type="button" onclick="selectAllInitialSheet(true)"
                     class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-[#f8f4eb]">
                 Select All
             </button>
             <button type="button" onclick="selectAllInitialSheet(false)"
                     class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-[#f8f4eb]">
                 Deselect All
-            </button>
+            </button>`}
         </div>
     `;
 
@@ -1092,16 +1099,16 @@ async function renderInitialPriceSheet() {
                 <div class="bg-white border border-[#d4b78f] rounded-xl p-3 flex flex-wrap items-center gap-3"
                      data-initial-index="${index}"
                      data-product-name="${safeName}">
-                    <input type="checkbox"
+                    ${viewOnly ? '' : `<input type="checkbox"
                            class="initial-sheet-check w-4 h-4 accent-[#1E4D2B]"
                            data-name="${safeName}"
-                           checked>
+                           checked>`}
                     ${salesmanProductPhotoHtml(p.name, photoSize)}
                     <div class="flex-1 min-w-[160px]">
                         <p class="text-sm font-semibold brand-green">${p.name}</p>
                         <p class="text-xs text-[#6B4423]">${metaLine}</p>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
+                    ${viewOnly ? '' : `<div class="flex items-center gap-2 flex-wrap">
                         <label class="text-xs text-[#6B4423] whitespace-nowrap">Your price</label>
                         <div class="flex items-center border-2 border-[#6B4423] rounded-lg overflow-hidden bg-white">
                             <span class="px-2 py-1.5 text-sm font-semibold text-[#6B4423] bg-[#f8f4eb] border-r border-[#d4b78f] select-none">$</span>
@@ -1122,7 +1129,7 @@ async function renderInitialPriceSheet() {
                         </button>
                         <span class="initial-saved-label text-xs text-green-700 font-semibold hidden">Saved</span>
                         <span class="initial-flag text-xs text-red-600 font-semibold hidden">${hideCatalogPricing ? '' : '±5% from catalog'}</span>
-                    </div>
+                    </div>`}
                 </div>
             `;
         });
@@ -1144,10 +1151,14 @@ async function renderInitialPriceSheet() {
     // Update Submit button label for pending vs first submit
     const submitBtn = document.getElementById('initial-sheet-submit-btn');
     if (submitBtn) {
-        submitBtn.textContent = window._pendingInitialProposalId
-            ? 'Update Pending Pricing Sheet'
-            : 'Submit Initial Pricing Sheet';
-        submitBtn.style.display = '';
+        if (viewOnly) {
+            submitBtn.style.display = 'none';
+        } else {
+            submitBtn.textContent = window._pendingInitialProposalId
+                ? 'Update Pending Pricing Sheet'
+                : 'Submit Initial Pricing Sheet';
+            submitBtn.style.display = '';
+        }
     }
 }
 
@@ -1277,6 +1288,11 @@ function selectAllInitialSheet(checked) {
 }
 
 async function submitInitialPriceSheet() {
+    if (window._assortmentOnlySeat === true ||
+        (typeof salesmanSeatCanTransact === 'function' && !(await salesmanSeatCanTransact()))) {
+        alert('This account can only view the assortment. Pricing cannot be submitted.');
+        return;
+    }
     const user = getCurrentUser() || currentUser;
     if (!user) {
         alert("You must be logged in.");
