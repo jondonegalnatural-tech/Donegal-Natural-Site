@@ -156,6 +156,15 @@ function renderCustomers() {
         loadSalesmen().then(() => renderCustomers());
     }
 
+    const storeBrands = (typeof buildStoreBrandIndex === 'function')
+        ? buildStoreBrandIndex((typeof allCustomers !== 'undefined' && allCustomers && allCustomers.length) ? allCustomers : filteredCustomers)
+        : [];
+    if (typeof compareStores === 'function') {
+        filteredCustomers = filteredCustomers.slice().sort(function (a, b) {
+            return compareStores(a, b, storeBrands);
+        });
+    }
+
     if (filteredCustomers.length === 0) {
         container.innerHTML = `
             <div class="col-span-full bg-[#f8f4eb] border-2 border-[#6B4423] rounded-2xl p-4 mb-4">
@@ -259,6 +268,10 @@ function renderCustomers() {
         const safeId = String(customer.id || '').replace(/'/g, "\\'");
         const safeName = (customer.name || '').replace(/'/g, "\\'");
 
+        const identity = (typeof storeIdentity === 'function')
+            ? storeIdentity(customer, storeBrands)
+            : { brand: customer.company || customer.name || '', location: '', contact: customer.name || '' };
+        const contactLine = (typeof storeContactLine === 'function') ? storeContactLine(identity) : '';
         html += `
             <div class="bg-white border-2 border-[#6B4423] rounded-2xl p-6 hover:shadow-lg transition relative">
                 <div class="absolute top-3 left-3" onclick="event.stopPropagation()">
@@ -268,8 +281,9 @@ function renderCustomers() {
                 <div onclick="showCustomerDetail('${safeName}')" class="cursor-pointer pl-6">
                     <div class="flex justify-between items-start mb-4">
                         <div>
-                            <h3 class="text-xl font-bold brand-green">${escapeHtml(customer.name)}</h3>
-                            <p class="text-sm text-[#6B4423]">${escapeHtml(customer.company || 'Individual')}</p>
+                            <h3 class="text-xl font-bold brand-green">${escapeHtml(identity.brand || customer.name || '')}</h3>
+                            ${identity.location ? `<p class="text-sm font-semibold text-[#1E4D2B]">${escapeHtml(identity.location)}</p>` : ''}
+                            ${contactLine ? `<p class="text-sm text-[#6B4423]">${escapeHtml(contactLine)}</p>` : ''}
                         </div>
                         <div class="flex flex-col items-end gap-1">
                             <button type="button"

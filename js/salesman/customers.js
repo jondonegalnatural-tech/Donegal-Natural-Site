@@ -203,6 +203,9 @@ async function renderCustomers() {
         }
         window._salesmanOpenQuotes = quoteByCustomer;
 
+        const storeBrands = (typeof buildStoreBrandIndex === 'function') ? buildStoreBrandIndex(data) : [];
+        if (typeof sortStores === 'function') list = sortStores(list, data);
+
         grid.innerHTML = '';
         if (!list.length) {
             grid.innerHTML = `<p class="text-sm text-[#6B4423]">${
@@ -262,13 +265,18 @@ async function renderCustomers() {
                 ? `<div style="position:absolute;top:0.45rem;right:0.45rem;padding:0.1rem 0.4rem;background:#fff7ed;border:1.5px solid #c2410c;border-radius:999px;color:#c2410c;font-size:0.62rem;font-weight:800;line-height:1.2;white-space:nowrap;">${Number(c.salesman_commission_percent)}%</div>`
                 : '';
 
+            const identity = (typeof storeIdentity === 'function')
+                ? storeIdentity(c, storeBrands)
+                : { brand: c.company || c.name || '', location: '' };
+            const contactLine = (typeof storeContactLine === 'function') ? storeContactLine(identity) : '';
             div.innerHTML = `
                 ${commissionBadge}
                 <div style="font-weight:700;color:#1E4D2B;margin-bottom:0.3rem;padding-right:${showCommission ? '2.6rem' : '0'};">
-                    ${escapeHtml(c.company || c.name || '')}${newBadge}
+                    ${escapeHtml(identity.brand || c.company || c.name || '')}${newBadge}
                 </div>
+                ${identity.location ? `<div style="color:#1E4D2B;font-size:0.85rem;font-weight:700;margin-bottom:0.15rem;">${escapeHtml(identity.location)}</div>` : ''}
                 <div style="color:#6B4423;font-size:0.85rem;margin-bottom:0.4rem;">
-                    ${c.company && c.name && c.company !== c.name ? escapeHtml(c.name) : ''}
+                    ${contactLine ? escapeHtml(contactLine) : ''}
                 </div>
                 <div style="color:#6B4423;font-size:0.8rem;margin-bottom:0.6rem;">
                     ${escapeHtml(c.territory || c.status || '')}

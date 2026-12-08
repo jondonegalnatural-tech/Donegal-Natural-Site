@@ -3851,25 +3851,16 @@ function hideOrderInvoiceModal() {
 
 // printOrderInvoice + downloadOrderInvoice live in js/core/invoice-pdf.js
 
-function openOrderInvoiceModal(orderId) {
+async function openOrderInvoiceModal(orderId) {
     const order = (allOrders || []).find(o => String(o.id) === String(orderId));
     if (!order) {
         alert('Order not found.');
         return;
     }
 
-        // Prefer live customer record for addresses (email first, then name)
-    const customerName = (order.customer || order.customer_name || '').trim().toLowerCase();
-    const customerEmail = (order.customerEmail || order.customer_email || '').trim().toLowerCase();
-    const customerId = order.customerId || order.customer_id || '';
-    const customer = (allCustomers || []).find(c => customerId && String(c.id) === String(customerId))
-        || (allCustomers || []).find(c => {
-            const cEmail = (c.email || '').trim().toLowerCase();
-            const cName = (c.name || '').trim().toLowerCase();
-            if (customerEmail && cEmail && customerEmail === cEmail) return true;
-            if (customerName && cName && cName === customerName) return true;
-            return false;
-        }) || null;
+    const customer = (typeof findInvoiceCustomer === 'function')
+        ? findInvoiceCustomer(order, allCustomers || [])
+        : null;
 
     // Invoice number + date
     const invNum = document.getElementById('inv-number');
@@ -3919,44 +3910,8 @@ function openOrderInvoiceModal(orderId) {
         }
     }
 
-    // BILL TO
-    const billEl = document.getElementById('inv-bill-to');
-    if (billEl) {
-        const lines = [];
-        const billName = String(order.customer || order.customer_name || '').trim();
-        const billCo = String(order.customerCompany || order.customer_company || (customer && customer.company) || '').trim();
-        if (billName) lines.push(billName);
-        if (billCo && billCo.toLowerCase() !== billName.toLowerCase()) lines.push(billCo);
-        const billPhone = (customer && customer.phone) || order.customerPhone || order.customer_phone || '';
-        if (billPhone) {
-            lines.push(typeof formatPhoneDisplay === 'function' ? formatPhoneDisplay(billPhone) : billPhone);
-        } else if (order.customerEmail || order.customer_email) {
-            lines.push(order.customerEmail || order.customer_email);
-        }
-        const billing = (customer && (customer.billingAddress || customer.billing_address))
-            || (customer && (customer.shippingAddress || customer.shipping_address))
-            || '';
-        if (billing) lines.push(billing);
-        billEl.innerHTML = lines.length
-            ? lines.map(l => `<p>${escapeHtml(l)}</p>`).join('')
-            : '—';
-    }
-
-    // SHIP TO
-    const shipEl = document.getElementById('inv-ship-to');
-    if (shipEl) {
-        const lines = [];
-        const shipName = String(order.customer || order.customer_name || '').trim();
-        const shipCo = String(order.customerCompany || order.customer_company || (customer && customer.company) || '').trim();
-        if (shipName) lines.push(shipName);
-        if (shipCo && shipCo.toLowerCase() !== shipName.toLowerCase()) lines.push(shipCo);
-        const shipping = (customer && (customer.shippingAddress || customer.shipping_address))
-            || (customer && (customer.billingAddress || customer.billing_address))
-            || '';
-        if (shipping) lines.push(shipping);
-        shipEl.innerHTML = lines.length
-            ? lines.map(l => `<p>${escapeHtml(l)}</p>`).join('')
-            : '—';
+    if (typeof fillInvoiceBillShip === 'function') {
+        await fillInvoiceBillShip(order, customer);
     }
 
     // Line items (original order + any fulfilled back-order items)
