@@ -553,15 +553,25 @@ function updateViewAsBanner(record) {
     }
     if (subEl) {
         subEl.textContent = assortmentOnly
-            ? 'This is the assortment-only experience (product photos, no company pricing).'
+            ? 'View only. This account cannot place orders or submit pricing.'
             : 'This is exactly what that salesman sees in their portal.';
     }
     banner.classList.remove('hidden');
 }
 
+async function salesmanSeatCanTransact() {
+    if (window._assortmentOnlySeat === true) return false;
+    if (typeof getMySalesmanRecord !== 'function') return true;
+    const record = await getMySalesmanRecord();
+    const blocked = isAssortmentOnlySalesman(record);
+    window._assortmentOnlySeat = blocked;
+    return !blocked;
+}
+
 async function applyAssortmentOnlyMode(record) {
     const assortmentOnly = isAssortmentOnlySalesman(record);
-    const restrictedTabs = ['customers', 'proposals', 'order-history', 'customer-info'];
+    window._assortmentOnlySeat = assortmentOnly;
+    const restrictedTabs = ['customers', 'proposals', 'order-history', 'customer-info', 'account'];
 
     restrictedTabs.forEach(function (tab) {
         const btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
@@ -596,19 +606,24 @@ async function showPortal() {
     document.getElementById("user-info").style.display = "flex";
 
     displayCurrentUser();
-    if (typeof updateOpenOrderButtonVisibility === 'function') updateOpenOrderButtonVisibility();
-    populateDropdowns();
-    renderCustomers();
-    renderProposalHistory();
-    renderMyOrders();
-    loadCustomerSubmissions();
 
-    // Load from Supabase (or localStorage fallback) then show the Initial Pricing Sheet tab if needed
+    // Decide assortment access before any customer or order UI is drawn.
     const record = await getMySalesmanRecord();
+    const assortmentOnly = await applyAssortmentOnlyMode(record);
     await updateInitialSheetTabVisibility();
-    await applyAssortmentOnlyMode(record);
-    // Keep the banner updated even when the salesman is not assortment-only
     updateViewAsBanner(record);
+
+    if (!assortmentOnly) {
+        if (typeof updateOpenOrderButtonVisibility === 'function') updateOpenOrderButtonVisibility();
+        populateDropdowns();
+        renderCustomers();
+        renderProposalHistory();
+        renderMyOrders();
+        loadCustomerSubmissions();
+    } else if (typeof updateOpenOrderButtonVisibility === 'function') {
+        const openBtn = document.getElementById('salesman-open-order-btn');
+        if (openBtn) openBtn.style.display = 'none';
+    }
 
     const adminDashboard = document.getElementById("admin-dashboard");
     if (adminDashboard) {
@@ -631,6 +646,7 @@ async function logout() {
 // ================== TABS ==================
 document.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
+        if (window._assortmentOnlySeat && btn.dataset.tab !== "initial-sheet") return;
         document.querySelectorAll(".tab-content").forEach(el => el.style.display = "none");
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
         document.getElementById("tab-" + btn.dataset.tab).style.display = "block";
