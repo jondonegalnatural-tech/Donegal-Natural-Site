@@ -7,6 +7,13 @@ const STORE_LOCATION_BLOCK = {
     boutique: 1, spa: 1, hospital: 1, natural: 1, naturals: 1
 };
 
+const CONSUMER_EMAIL_DOMAINS = {
+    'gmail.com': 1, 'yahoo.com': 1, 'hotmail.com': 1, 'outlook.com': 1,
+    'aol.com': 1, 'icloud.com': 1, 'me.com': 1, 'live.com': 1, 'msn.com': 1,
+    'comcast.net': 1, 'verizon.net': 1, 'bellsouth.net': 1, 'att.net': 1,
+    'sbcglobal.net': 1, 'ymail.com': 1, 'proton.me': 1, 'protonmail.com': 1
+};
+
 function normalizeStoreKey(value) {
     return String(value || '')
         .toLowerCase()
@@ -69,6 +76,24 @@ function trailingOriginal(company, brandKey) {
     return words.slice(i).join(' ').trim();
 }
 
+function customerEmailDomain(customer) {
+    const email = String((customer && customer.email) || '').toLowerCase().trim();
+    const at = email.lastIndexOf('@');
+    if (at < 0) return '';
+    const domain = email.slice(at + 1);
+    if (!domain || CONSUMER_EMAIL_DOMAINS[domain]) return '';
+    return domain;
+}
+
+function cleanLocation(location) {
+    let words = String(location || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length > 1 && STORE_LOCATION_BLOCK[normalizeStoreKey(words[0])]) {
+        words = words.slice(1);
+        while (words.length && /^[-—–]$/.test(words[0])) words = words.slice(1);
+    }
+    return words.join(' ').trim();
+}
+
 function commonWordPrefix(a, b) {
     const aw = String(a || '').split(' ');
     const bw = String(b || '').split(' ');
@@ -123,6 +148,7 @@ function buildStoreBrandIndex(customers) {
     }
 
     const keys = {};
+    const forceKeys = {};
     Object.keys(dashCount).forEach(function (key) {
         if (dashCount[key] >= 2) keys[key] = labels[key];
     });
@@ -136,8 +162,40 @@ function buildStoreBrandIndex(customers) {
         keys[key] = labels[key];
     });
 
+    // Same company email domain, such as @barklife.com, is one business.
+    const domainGroups = {};
+    (customers || []).forEach(function (customer) {
+        const domain = customerEmailDomain(customer);
+        const company = String((customer && (customer.company || customer.name)) || '').trim();
+        if (!domain || !company) return;
+        if (!domainGroups[domain]) domainGroups[domain] = [];
+        domainGroups[domain].push(company);
+    });
+    Object.keys(domainGroups).forEach(function (domain) {
+        const names = domainGroups[domain];
+        if (names.length < 2) return;
+        let prefix = normalizeStoreKey(names[0]);
+        for (let i = 1; i < names.length; i++) {
+            prefix = commonWordPrefix(prefix, normalizeStoreKey(names[i]));
+        }
+        if (prefix.split(' ').length < 2) return;
+        const differentLine = names.some(function (name) {
+            const key = normalizeStoreKey(name);
+            if (key === prefix || key.indexOf(prefix + ' ') !== 0) return key !== prefix;
+            const first = key.slice(prefix.length + 1).split(' ')[0];
+            return first === 'supply' || first === 'supplies' || first === 'and';
+        });
+        if (differentLine) return;
+        const sample = names.slice().sort(function (a, b) {
+            return a.length - b.length;
+        })[0];
+        remember(prefix, leadingOriginal(sample, prefix));
+        keys[prefix] = labels[prefix];
+        forceKeys[prefix] = true;
+    });
+
     return Object.keys(keys).map(function (key) {
-        return { key: key, label: keys[key] };
+        return { key: key, label: keys[key], force: !!forceKeys[key] };
     }).sort(function (a, b) {
         return b.key.length - a.key.length;
     });
@@ -152,16 +210,24 @@ function storeIdentity(customer, brands) {
     let brandKey = split ? normalizeStoreKey(split.brand) : fullKey;
     let location = split ? split.location : '';
 
-    const match = (brands || []).find(function (brand) {
+    let match = (brands || []).find(function (brand) {
         if (brandKey === brand.key || fullKey === brand.key) return true;
-        return fullKey.indexOf(brand.key + ' ') === 0 && remainderAllowed(fullKey, brand.key);
+        if (fullKey.indexOf(brand.key + ' ') !== 0) return false;
+        return brand.force || remainderAllowed(fullKey, brand.key);
     });
+    if (match) {
+        const forced = (brands || []).find(function (brand) {
+            return brand.force && (fullKey === brand.key || fullKey.indexOf(brand.key + ' ') === 0);
+        });
+        if (forced) match = forced;
+    }
 
-    if (match && (fullKey === match.key || brandKey === match.key || remainderAllowed(fullKey, match.key))) {
+    if (match && (fullKey === match.key || brandKey === match.key || match.force || remainderAllowed(fullKey, match.key))) {
         brandKey = match.key;
         if (split && normalizeStoreKey(split.brand) === match.key) location = split.location;
         else if (fullKey === match.key) location = '';
         else location = trailingOriginal(source, match.key);
+        if (match.force) location = cleanLocation(location);
     }
 
     let brand = source;
@@ -169,10 +235,14 @@ function storeIdentity(customer, brands) {
     else if (split && normalizeStoreKey(split.brand) === brandKey) brand = split.brand;
     else brand = leadingOriginal(source, brandKey) || source;
 
+    let person = contact;
+    const slashAt = person.lastIndexOf('/');
+    if (slashAt >= 0) person = person.slice(slashAt + 1).trim();
+
     return {
         brand: brand,
         location: location,
-        contact: contact,
+        contact: person,
         brandKey: normalizeStoreKey(brand),
         locationKey: normalizeStoreKey(location),
         contactKey: normalizeStoreKey(contact)
