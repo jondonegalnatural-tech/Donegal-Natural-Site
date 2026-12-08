@@ -72,7 +72,9 @@ async function searchProposalProducts() {
         const safeName = String(p.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const price = p.isMarketPrice
             ? 'Market'
-            : ('$' + Number(p.unitPrice).toFixed(2));
+            : ((typeof formatMoneyWithUnit === 'function')
+                ? formatMoneyWithUnit(p.unitPrice, p.name)
+                : ('$' + Number(p.unitPrice).toFixed(2)));
         return '<div class="px-3 py-2 border-b border-[#d4b78f] hover:bg-[#f8f4eb] cursor-pointer flex justify-between items-center proposal-add-row" data-name="' + encodeURIComponent(p.name) + '">' +
             '<div><p class="text-sm font-semibold brand-green">' + escapeHtml(p.name) + '</p>' +
             '<p class="text-xs text-[#6B4423]">' + escapeHtml(p.caseSize || '') + ' · ' + escapeHtml(price) + '</p></div>' +
@@ -118,8 +120,16 @@ function addProductToProposal(productName) {
         })(),
         displayCurrentPrice: (function () {
             const sheetPrice = proposalSheetPrice(product.name);
-            if (sheetPrice != null && !isNaN(sheetPrice)) return '$' + sheetPrice.toFixed(2);
-            return product.isMarketPrice ? 'Market Price' : ('$' + Number(product.unitPrice).toFixed(2));
+            if (sheetPrice != null && !isNaN(sheetPrice)) {
+                return (typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(sheetPrice, product.name)
+                    : ('$' + sheetPrice.toFixed(2));
+            }
+            return product.isMarketPrice
+                ? 'Market Price'
+                : ((typeof formatMoneyWithUnit === 'function')
+                    ? formatMoneyWithUnit(product.unitPrice, product.name)
+                    : ('$' + Number(product.unitPrice).toFixed(2)));
         })(),
         proposedPrice: (function () {
             const sheetPrice = proposalSheetPrice(product.name);

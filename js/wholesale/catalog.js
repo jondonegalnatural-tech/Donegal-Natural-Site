@@ -2136,6 +2136,11 @@ function formatCardPrice(product) {
     let displayPrice = String((product && product.price) || '').trim();
     if (!displayPrice) return '';
     if (displayPrice.toLowerCase().includes('market')) return displayPrice;
+    if (typeof isSoldByThePound === 'function' && isSoldByThePound(product && product.name)) {
+        return (typeof withPriceUnit === 'function')
+            ? withPriceUnit(product.name, displayPrice)
+            : (displayPrice.replace(/\/ea\.?$/i, '').replace(/\s+each$/i, '').trim() + '/lb');
+    }
     displayPrice = displayPrice.replace(/\/ea\.?$/i, '').trim();
     if (!displayPrice.includes('/')) displayPrice += ' each';
     return displayPrice;
@@ -2150,11 +2155,15 @@ function formatPackSize(cs) {
     return raw;
 }
 
-function formatListPrice(price, isMarket) {
+function formatListPrice(price, isMarket, name) {
     const raw = String(price || '').trim();
     if (!raw) return '';
     if (isMarket || raw.toLowerCase().includes('market')) return raw;
-    if (/\/lb/i.test(raw)) return raw;
+    if ((typeof isSoldByThePound === 'function' && isSoldByThePound(name)) || /\/lb/i.test(raw)) {
+        return (typeof withPriceUnit === 'function')
+            ? withPriceUnit(name || 'per lb', raw)
+            : (raw.replace(/\/ea\.?$/i, '').replace(/\s+each$/i, '').trim() + (/\/lb/i.test(raw) ? '' : '/lb'));
+    }
     if (/\/ea/i.test(raw)) return raw.replace(/\/ea\.?$/i, ' / ea');
     if (raw.includes('/')) return raw;
     return raw + ' / ea';
@@ -2349,7 +2358,7 @@ function renderWholesaleItemGrid(container) {
         const display = (typeof wholesaleDisplayName === 'function')
             ? wholesaleDisplayName(p.name) : p.name;
         const priceText = (typeof formatListPrice === 'function')
-            ? formatListPrice(p.price, p.isMarketPrice)
+            ? formatListPrice(p.price, p.isMarketPrice, p.name)
             : String(p.price || '');
         const oos = typeof isWholesaleOos === 'function' && isWholesaleOos(p.name);
         const oosLabel = oos && typeof wholesaleOosLabel === 'function'
@@ -2385,7 +2394,10 @@ function renderWholesaleItemGrid(container) {
             '<td class="p-2.5 text-center whitespace-nowrap">' +
             (oos
                 ? '<span class="text-xs text-orange-700">Unavailable</span>'
-                : ('<input type="number" min="1" value="1" class="w-16 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-sm mr-2" id="grid-qty-' + idx + '">' +
+                : ('<input type="number" min="1" value="1" class="w-16 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-sm mr-1" id="grid-qty-' + idx + '">' +
+                    ((typeof isSoldByThePound === 'function' && isSoldByThePound(p.name))
+                        ? '<span class="text-xs text-[#6B4423] mr-2">lbs</span>'
+                        : '') +
                     '<button type="button" class="px-3 py-1 text-xs font-semibold rounded-lg bg-[#1E4D2B] text-[#d4b78f]" ' +
                     'onclick="addToQuote(decodeURIComponent(\'' + safeName + '\'), decodeURIComponent(\'' + safePrice + '\'), decodeURIComponent(\'' + safeCs + '\'), (document.getElementById(\'grid-qty-' + idx + '\')||{}).value || 1)">' +
                     'Add</button>')) +
@@ -3812,6 +3824,9 @@ function buildCombinedCard(group) {
             } else {
                 meta.textContent = chosen.length + ' options selected';
             }
+            unitsLabel.textContent = (typeof orderQuantityLabel === 'function')
+                ? orderQuantityLabel((chosen[0] || preview).name)
+                : 'units';
             Array.from(flavorRow.children).forEach(el => {
                 el.classList.toggle('active', !!selected[el.getAttribute('data-name')]);
             });
@@ -3880,6 +3895,9 @@ function buildCombinedCard(group) {
         function refreshSingle() {
             selected = findSelected();
             meta.textContent = formatCardMeta(selected);
+            unitsLabel.textContent = (typeof orderQuantityLabel === 'function')
+                ? orderQuantityLabel(selected.name)
+                : 'units';
             marketNote.classList.toggle('hidden', !isWholesaleMarketProduct(selected));
             img.src = getProductImagePath(selected);
             img.alt = selected.name;
@@ -4715,7 +4733,9 @@ async function applyBrianWholesaleSheetPrices() {
             category: cat,
             subCategory: (mapped && mapped[1]) || '',
             cs: '',
-            price: (!isNaN(n) && raw !== '' && raw != null) ? ('$' + n.toFixed(2)) : '',
+            price: (!isNaN(n) && raw !== '' && raw != null)
+                ? ((typeof withPriceUnit === 'function') ? withPriceUnit(name, '$' + n.toFixed(2)) : ('$' + n.toFixed(2)))
+                : '',
             isMarketPrice: false
         });
     });
@@ -4803,7 +4823,9 @@ async function loadWholesaleCatalog() {
             name: row.name || '',
             cs: row.case_size || '',
             price: row.unit_price != null
-                ? ('$' + Number(row.unit_price).toFixed(2))
+                ? ((typeof withPriceUnit === 'function')
+                    ? withPriceUnit(row.name || '', '$' + Number(row.unit_price).toFixed(2))
+                    : ('$' + Number(row.unit_price).toFixed(2)))
                 : '',
             isMarketPrice: !!row.is_market_price
         }));
