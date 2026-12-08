@@ -2370,9 +2370,10 @@ function renderWholesaleItemGrid(container) {
             '<td class="p-2.5">' +
             '<div class="flex items-center gap-3">' +
             (function () {
-                const coming = (typeof isWholesaleComingSoon === 'function' && isWholesaleComingSoon(p.name));
                 const src = (typeof getProductImagePath === 'function' && getProductImagePath(p)) || '';
-                const real = !coming && src && src.indexOf('placeholder') === -1;
+                const coming = (typeof isWholesaleComingSoon === 'function' && isWholesaleComingSoon(p.name)) ||
+                    (typeof isPlaceholderProductImagePath === 'function' && isPlaceholderProductImagePath(src));
+                const real = !coming && !!src;
                 if (!real) {
                     return '<div style="width:48px;height:48px;flex-shrink:0;border-radius:8px;background:#6B4423;color:#F5E6C8;font-size:9px;line-height:1.15;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;padding:3px;">Photograph Coming Soon</div>';
                 }
@@ -2409,13 +2410,17 @@ function renderWholesaleItemGrid(container) {
 }
 
 function openGridProductPhoto(name) {
+    if (typeof isWholesaleComingSoon === 'function' && isWholesaleComingSoon(name)) return;
     const paths = (typeof getProductImagePaths === 'function')
         ? getProductImagePaths(name)
         : [];
     const fallback = (typeof getProductImagePath === 'function')
         ? getProductImagePath({ name: name })
         : '';
-    const list = (paths && paths.length) ? paths : (fallback ? [fallback] : ['media/placeholder-bully-stick.png']);
+    const list = (paths && paths.length)
+        ? paths
+        : (fallback && !isPlaceholderProductImagePath(fallback) ? [fallback] : []);
+    if (!list.length) return;
     if (typeof openProductImageLightbox === 'function') {
         openProductImageLightbox(list, 0);
     }
@@ -2529,25 +2534,75 @@ function photoNameKey(value) {
     return String(value || '').toLowerCase().replace(/,/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function isComingSoonImagePath(path) {
+    const p = String(path || '');
+    return p === 'COMING_SOON' || p.indexOf('COMING_SOON/') === 0;
+}
+
+function isPlaceholderProductImagePath(path) {
+    const p = String(path || '');
+    if (!p) return true;
+    return /placeholder-bully-stick/i.test(p) || /\/placeholder[-_]/i.test(p);
+}
+
+function wholesaleComingSoonFamilyKeys(name) {
+    const keys = {};
+    function addKey(k) {
+        if (k) keys[String(k)] = true;
+    }
+    addKey(getPhotoFamilyKeyForName(name));
+    addKey(wholesalePhotoSlug(name));
+    const group = (typeof getCombinedGroupForName === 'function')
+        ? getCombinedGroupForName(name)
+        : null;
+    if (group) {
+        addKey(group.id);
+        addKey(wholesalePhotoSlug(group.title));
+    }
+    const n = String(name || '').toLowerCase();
+    if (/lamb ear/.test(n)) {
+        addKey('lamb-ears');
+        addKey('ears-lamb-ears');
+    }
+    return keys;
+}
+
 function isWholesaleComingSoon(name) {
     const needle = photoNameKey(name);
     if (!needle) return false;
-    return (_wholesaleProductImages || []).some(function (row) {
+    const rows = _wholesaleProductImages || [];
+    if (rows.some(function (row) {
         const path = String(row.storage_path || '');
-        const isFlag = row.scope === 'coming_soon' ||
-            path === 'COMING_SOON' ||
-            path.indexOf('COMING_SOON/') === 0;
+        const isFlag = row.scope === 'coming_soon' || isComingSoonImagePath(path);
         return isFlag && photoNameKey(row.variant_name) === needle;
+    })) {
+        return true;
+    }
+    // Packaged / nicknamed lamb ears share the bulk family's coming-soon flags.
+    const familyKeys = wholesaleComingSoonFamilyKeys(name);
+    const familyHasComingSoon = rows.some(function (row) {
+        if (!familyKeys[String(row.family_key || '')]) return false;
+        return row.scope === 'coming_soon' || isComingSoonImagePath(row.storage_path);
     });
+    if (!familyHasComingSoon) return false;
+    return !galleryRowsForProductName(name).length;
 }
 
 function applyWholesaleComingSoon(photoEl, imgEl, name) {
     if (!photoEl) return;
-    const coming = isWholesaleComingSoon(name);
+    const attrSrc = imgEl ? imgEl.getAttribute('src') : null;
+    const src = attrSrc === null ? '' : String(attrSrc);
+    const coming = isWholesaleComingSoon(name) || isPlaceholderProductImagePath(src);
     photoEl.classList.toggle('is-coming-soon', coming);
     photoEl.style.cursor = coming ? 'default' : 'pointer';
     photoEl.title = coming ? '' : 'Click to enlarge';
-    if (imgEl) imgEl.style.cursor = coming ? 'default' : 'pointer';
+    if (imgEl) {
+        imgEl.style.cursor = coming ? 'default' : 'pointer';
+        if (coming) {
+            imgEl.removeAttribute('src');
+            imgEl.alt = 'Photograph Coming Soon';
+        }
+    }
 }
 
 function getGalleryCardHeroPath(name) {
@@ -2631,7 +2686,9 @@ function getProductImagePath(product) {
             return encodeURI('media/' + rules[i].file);
         }
     }
-    return 'media/placeholder-bully-stick.png';
+    // Never fall back to the bully-stick placeholder — that mislabels
+    // products without photos (e.g. lamb ears) as a different item.
+    return '';
 }
 
 const PRODUCT_IMAGE_GALLERY = {
@@ -2695,7 +2752,7 @@ function getProductImagePaths(productOrTitle) {
     const single = getProductImagePath(
         typeof productOrTitle === 'string' ? { name: productOrTitle } : productOrTitle
     );
-    return single ? [single] : ['media/placeholder-bully-stick.png'];
+    return single && !isPlaceholderProductImagePath(single) ? [single] : [];
 }
 
 let _imageLightboxTimer = null;
@@ -2731,7 +2788,7 @@ function openProductImageLightbox(paths, startIndex) {
     img.src = list[index];
     img.onerror = function () {
         this.onerror = null;
-        this.src = 'media/placeholder-bully-stick.png';
+        closeProductImageLightbox();
     };
 
     const caption = document.createElement('p');
@@ -3710,11 +3767,11 @@ function buildCombinedCard(group) {
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.src = getProductImagePath(fallback);
+    img.src = getProductImagePath(fallback) || '';
     img.alt = group.title;
     img.onerror = function () {
         this.onerror = null;
-        this.src = 'media/placeholder-bully-stick.png';
+        applyWholesaleComingSoon(photo, img, fallback.name || group.title);
     };
     photo.appendChild(img);
     applyWholesaleComingSoon(photo, img, fallback.name || group.title);
@@ -3812,7 +3869,7 @@ function buildCombinedCard(group) {
         function refreshMulti() {
             const chosen = selectedVariants();
             const preview = chosen[0] || fallback;
-            img.src = getProductImagePath(preview);
+            img.src = getProductImagePath(preview) || '';
             img.alt = preview.name;
             applyWholesaleComingSoon(photo, img, preview.name);
             if (!chosen.length) {
@@ -3899,7 +3956,7 @@ function buildCombinedCard(group) {
                 ? orderQuantityLabel(selected.name)
                 : 'units';
             marketNote.classList.toggle('hidden', !isWholesaleMarketProduct(selected));
-            img.src = getProductImagePath(selected);
+            img.src = getProductImagePath(selected) || '';
             img.alt = selected.name;
             applyWholesaleComingSoon(photo, img, selected.name);
             dims.forEach(d => {
@@ -3974,10 +4031,10 @@ function buildProductCard(product) {
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.src = getProductImagePath(product);
+    img.src = getProductImagePath(product) || '';
     img.onerror = function () {
         this.onerror = null;
-        this.src = 'media/placeholder-bully-stick.png';
+        applyWholesaleComingSoon(photo, img, product.name);
     };
     img.alt = product.name || 'Donegal Natural treat';
     photo.appendChild(img);
@@ -5020,6 +5077,9 @@ window.isRealWholesalePhotoPath = isRealWholesalePhotoPath;
 window.galleryRowsForFamily = galleryRowsForFamily;
 window.galleryRowsForProductName = galleryRowsForProductName;
 window.photoNameKey = photoNameKey;
+window.isComingSoonImagePath = isComingSoonImagePath;
+window.isPlaceholderProductImagePath = isPlaceholderProductImagePath;
+window.wholesaleComingSoonFamilyKeys = wholesaleComingSoonFamilyKeys;
 window.isWholesaleComingSoon = isWholesaleComingSoon;
 window.applyWholesaleComingSoon = applyWholesaleComingSoon;
 window.getGalleryCardHeroPath = getGalleryCardHeroPath;
