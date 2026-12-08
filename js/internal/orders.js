@@ -2057,16 +2057,12 @@ async function showAddOrderModal() {
     }
     const customerSelect = document.getElementById('new-order-customer');
     if (customerSelect) {
+        const orderBrands = (typeof buildStoreBrandIndex === 'function') ? buildStoreBrandIndex(allCustomers) : [];
+        const orderCustomers = (typeof sortStores === 'function') ? sortStores(allCustomers, allCustomers) : allCustomers.slice();
         customerSelect.innerHTML = '<option value="">Select customer...</option>' +
             '<option value="__walkin__">No customer (walk-in / open order)</option>' +
-            allCustomers.slice().sort(function (a, b) {
-                const aKey = String(a.company || a.name || '').toLowerCase();
-                const bKey = String(b.company || b.name || '').toLowerCase();
-                const byCo = aKey.localeCompare(bKey);
-                if (byCo) return byCo;
-                return String(a.name || '').toLowerCase().localeCompare(String(b.name || '').toLowerCase());
-            }).map(c =>
-                `<option value="${escapeHtml(c.name || '')}">${escapeHtml(c.name || '')}${c.company ? ' — ' + escapeHtml(c.company) : ''}</option>`
+            orderCustomers.map(c =>
+                `<option value="${escapeHtml(c.name || '')}">${escapeHtml((typeof storeListLabel === 'function') ? storeListLabel(c, orderBrands) : (c.company || c.name || ''))}</option>`
             ).join('');
     }
 
@@ -3532,7 +3528,7 @@ async function confirmBackOrderFulfillFromShipModal() {
     }
 }
 
-function openBackOrderFulfillInvoice(groupKey, fulfilledItems) {
+async function openBackOrderFulfillInvoice(groupKey, fulfilledItems) {
     const items = fulfilledItems || (allBackOrders || []).filter(b => {
         const key = String(b.invoice_number || b.original_order_id || b.id);
         return key === String(groupKey);
@@ -3571,33 +3567,20 @@ function openBackOrderFulfillInvoice(groupKey, fulfilledItems) {
         }
     }
 
-    // BILL TO / SHIP TO — reuse customer lookup when possible
-    const customer = (allCustomers || []).find(c => {
-        const cEmail = (c.email || '').trim().toLowerCase();
-        const cName = (c.name || '').trim().toLowerCase();
-        if (customerEmail && cEmail && customerEmail.toLowerCase() === cEmail) return true;
-        if (customerName && cName && cName === customerName.toLowerCase()) return true;
-        return false;
-    }) || null;
-
-    const billEl = document.getElementById('inv-bill-to');
-    if (billEl) {
-        const lines = [customerName];
-        if (customerCompany) lines.push(customerCompany);
-        if (customer?.phone) lines.push(customer.phone);
-        else if (customerEmail) lines.push(customerEmail);
-        const billing = customer?.billingAddress || customer?.shippingAddress || '';
-        if (billing) lines.push(billing);
-        billEl.innerHTML = lines.map(l => `<p>${escapeHtml(l)}</p>`).join('');
-    }
-
-    const shipEl = document.getElementById('inv-ship-to');
-    if (shipEl) {
-        const lines = [customerName];
-        if (customerCompany) lines.push(customerCompany);
-        const shipping = customer?.shippingAddress || customer?.billingAddress || '';
-        if (shipping) lines.push(shipping);
-        shipEl.innerHTML = lines.map(l => `<p>${escapeHtml(l)}</p>`).join('');
+    const customer = (typeof findInvoiceCustomer === 'function')
+        ? findInvoiceCustomer(originalOrder || {
+            customer_id: sample.customer_id,
+            customer_email: customerEmail,
+            customer_name: customerName,
+            customer_company: customerCompany
+        }, allCustomers || [])
+        : null;
+    if (typeof fillInvoiceBillShip === 'function') {
+        await fillInvoiceBillShip(originalOrder || {
+            customer_name: customerName,
+            customer_company: customerCompany,
+            customer_email: customerEmail
+        }, customer);
     }
 
     // Line items from fulfilled back orders

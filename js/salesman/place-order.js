@@ -153,11 +153,12 @@ async function placeOrderForCustomer(customerName) {
         const c = (typeof currentPlaceOrderCustomer === 'object' && currentPlaceOrderCustomer)
             ? currentPlaceOrderCustomer
             : customerObj;
-        shipEl.textContent = (
-            c?.shipping_address ||
-            c?.shippingAddress ||
-            ''
-        ).trim() || 'No shipping address on file';
+        const formatted = (c && typeof formattedCustomerAddress === 'function')
+            ? await formattedCustomerAddress(c, 'shipping')
+            : '';
+        shipEl.textContent = formatted
+            || (c?.shipping_address || c?.shippingAddress || '').trim()
+            || 'No shipping address on file';
     }
 
     const totalEl = document.getElementById("place-order-total");
@@ -1053,7 +1054,7 @@ function isJonathanActing() {
     return false;
 }
 
-function openPlaceOrderConfirmModal() {
+async function openPlaceOrderConfirmModal() {
     const wrap = document.getElementById('po-skip-marshall-wrap');
     if (wrap) wrap.classList.toggle('hidden', !isJonathanActing());
     const skipCb = document.getElementById('po-skip-marshall');
@@ -1097,7 +1098,9 @@ function openPlaceOrderConfirmModal() {
     const shipText = (
         isWalkIn
             ? walkInAddress
-            : (customerObj?.shipping_address || customerObj?.shippingAddress || '')
+            : ((customerObj && typeof formattedCustomerAddress === 'function')
+                ? await formattedCustomerAddress(customerObj, 'shipping')
+                : (customerObj?.shipping_address || customerObj?.shippingAddress || ''))
     ).trim() || 'No shipping address on file';
 
     let pricedTotal = 0;
@@ -1325,8 +1328,12 @@ async function submitPlaceOrder() {
             customerEmail: payload.customer_email,
             salesmanName: payload.salesman_name,
             customerPhone: (currentPlaceOrderCustomer && currentPlaceOrderCustomer.phone) || '',
-            billingAddress: (currentPlaceOrderCustomer && (currentPlaceOrderCustomer.billing_address || currentPlaceOrderCustomer.billingAddress)) || '',
-            shippingAddress: (currentPlaceOrderCustomer && (currentPlaceOrderCustomer.shipping_address || currentPlaceOrderCustomer.shippingAddress)) || '',
+            billingAddress: (typeof formattedCustomerAddress === 'function' && currentPlaceOrderCustomer && typeof currentPlaceOrderCustomer === 'object')
+                ? await formattedCustomerAddress(currentPlaceOrderCustomer, 'billing')
+                : ((currentPlaceOrderCustomer && (currentPlaceOrderCustomer.billing_address || currentPlaceOrderCustomer.billingAddress)) || ''),
+            shippingAddress: (typeof formattedCustomerAddress === 'function' && currentPlaceOrderCustomer && typeof currentPlaceOrderCustomer === 'object')
+                ? await formattedCustomerAddress(currentPlaceOrderCustomer, 'shipping')
+                : ((currentPlaceOrderCustomer && (currentPlaceOrderCustomer.shipping_address || currentPlaceOrderCustomer.shippingAddress)) || ''),
             items: payload.items,
             notes: payload.notes,
             shippingCost: payload.shipping_cost || 0,

@@ -430,47 +430,10 @@ async function openSalesmanOrderInvoice(orderId) {
         return;
     }
 
-    // Customer lookup for addresses (email first, then name)
     let customer = null;
-    const customers = window._salesmanCustomers || [];
-    if (customers.length) {
-        customer = customers.find(c =>
-            (c.email && order.customer_email && c.email.toLowerCase() === order.customer_email.toLowerCase()) ||
-            (c.name && order.customer_name && c.name.toLowerCase() === order.customer_name.toLowerCase())
-        ) || null;
-    }
-
-    // Lazy load from Supabase if Order History was opened before Customers tab
-    if (!customer && typeof supabaseClient !== 'undefined') {
+    if (typeof resolveInvoiceCustomer === 'function') {
         try {
-            const email = (order.customer_email || '').trim();
-            const name = (order.customer_name || order.customer || '').trim();
-
-            if (email) {
-                const { data } = await supabaseClient
-                    .from('customers')
-                    .select('*')
-                    .ilike('email', email)
-                    .limit(1)
-                    .maybeSingle();
-                if (data) customer = data;
-            }
-
-            if (!customer && name) {
-                const { data } = await supabaseClient
-                    .from('customers')
-                    .select('*')
-                    .ilike('name', name)
-                    .limit(1)
-                    .maybeSingle();
-                if (data) customer = data;
-            }
-
-            if (customer) {
-                window._salesmanCustomers = window._salesmanCustomers || [];
-                const already = window._salesmanCustomers.some(c => String(c.id) === String(customer.id));
-                if (!already) window._salesmanCustomers.push(customer);
-            }
+            customer = await resolveInvoiceCustomer(order);
         } catch (err) {
             console.warn('Invoice customer lookup failed:', err);
         }
@@ -493,24 +456,9 @@ async function openSalesmanOrderInvoice(orderId) {
         invStatus.classList.remove('hidden');
     }
 
-    // BILL TO / SHIP TO
-    const billEl = document.getElementById('inv-bill-to');
-    const shipEl = document.getElementById('inv-ship-to');
-    const name = order.customer_name || order.customer || customer?.name || '—';
-    const company = order.customer_company || customer?.company || '';
-    const email = order.customer_email || customer?.email || '';
-    const phone = customer?.phone || '';
-    const billingAddr = customer?.billing_address || customer?.billingAddress || customer?.shipping_address || customer?.shippingAddress || '';
-    const shippingAddr = customer?.shipping_address || customer?.shippingAddress || billingAddr || '';
-
-    const phoneDisp = phone
-        ? (typeof formatPhoneDisplay === 'function' ? formatPhoneDisplay(phone) : phone)
-        : '';
-    const companyLine = (company && company.toLowerCase() !== String(name || '').toLowerCase()) ? company : '';
-    const billLines = [name, companyLine, phoneDisp, billingAddr].filter(Boolean);
-    const shipLines = [name, companyLine, shippingAddr].filter(Boolean);
-    if (billEl) billEl.innerHTML = billLines.map(l => `<p>${escapeHtml(l)}</p>`).join('') || '—';
-    if (shipEl) shipEl.innerHTML = shipLines.map(l => `<p>${escapeHtml(l)}</p>`).join('') || '—';
+    if (typeof fillInvoiceBillShip === 'function') {
+        await fillInvoiceBillShip(order, customer);
+    }
 
     // Line items
     const tbody = document.getElementById('inv-items-body');
