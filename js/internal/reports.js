@@ -1169,25 +1169,38 @@ async function onReportsSalesmanChange() {
 
 function renderComparedPriceSheetTable(sheetPrices, listEl) {
     if (!listEl) return 0;
-    const catalog = (typeof PRODUCT_CATALOG !== 'undefined' ? PRODUCT_CATALOG : [])
-        .filter(function (p) { return !p.isMarketPrice; });
-    if (!catalog.length) {
-        listEl.innerHTML = '<p class="text-sm text-[#6B4423]">Catalog not loaded.</p>';
+    const names = Object.keys(sheetPrices || {});
+    if (!names.length) {
+        listEl.innerHTML = '<p class="text-sm text-[#6B4423]">This sheet has no products.</p>';
         return 0;
     }
+    const catalogByName = {};
+    (typeof PRODUCT_CATALOG !== 'undefined' ? PRODUCT_CATALOG : []).forEach(function (p) {
+        if (p && p.name) catalogByName[p.name] = p;
+    });
     const byCat = {};
-    catalog.forEach(function (p) {
-        const cat = p.category || 'Other';
+    names.forEach(function (name) {
+        const p = catalogByName[name] || {};
+        const raw = sheetPrices[name];
+        const rawText = raw == null ? '' : String(raw).trim();
+        const saysMarket = /market/i.test(rawText);
+        const hasNumber = rawText !== '' && !saysMarket && isFinite(Number(raw));
+        const market = saysMarket || (!hasNumber && !!p.isMarketPrice);
+        const baseNum = Number(p.unitPrice);
+        const base = isFinite(baseNum) ? baseNum : null;
+        const sheet = hasNumber ? Number(raw) : null;
+        const delta = (sheet != null && base != null && base > 0) ? ((sheet - base) / base * 100) : null;
+        const cats = (typeof priceSheetDisplayCategories === 'function')
+            ? priceSheetDisplayCategories(name, p)
+            : [];
+        const cat = (cats && cats[0]) || p.category || 'Other';
         if (!byCat[cat]) byCat[cat] = [];
-        const base = Number(p.unitPrice);
-        const raw = sheetPrices && sheetPrices[p.name] != null ? Number(sheetPrices[p.name]) : base;
-        const sheet = isNaN(raw) ? base : raw;
-        const delta = (!isNaN(base) && base > 0) ? ((sheet - base) / base * 100) : 0;
         byCat[cat].push({
-            name: p.name,
+            name: name,
             caseSize: p.caseSize || '',
-            base: isNaN(base) ? null : base,
+            base: base,
             sheet: sheet,
+            market: market,
             delta: delta
         });
     });
@@ -1209,15 +1222,25 @@ function renderComparedPriceSheetTable(sheetPrices, listEl) {
             '</tr></thead><tbody>';
         rows.forEach(function (row, i) {
             const bg = i % 2 ? 'bg-[#f8f4eb]' : 'bg-white';
-            const deltaClass = Math.abs(row.delta) > 0.05
-                ? (row.delta > 0 ? 'text-green-700' : 'text-red-700')
-                : 'text-[#6B4423]';
-            const deltaText = (row.delta >= 0 ? '+' : '') + row.delta.toFixed(1) + '%';
+            const sheetText = row.market
+                ? 'Market'
+                : (row.sheet != null ? ('$' + row.sheet.toFixed(2)) : '—');
+            let deltaText = '—';
+            let deltaClass = 'text-[#6B4423]';
+            if (row.delta != null) {
+                deltaClass = Math.abs(row.delta) > 0.05
+                    ? (row.delta > 0 ? 'text-green-700' : 'text-red-700')
+                    : 'text-[#6B4423]';
+                deltaText = (row.delta >= 0 ? '+' : '') + row.delta.toFixed(1) + '%';
+            }
+            const displayName = (typeof salesmanSheetDisplayName === 'function')
+                ? salesmanSheetDisplayName(row.name)
+                : row.name;
             html += '<tr class="border-t border-[#e8d9b8] ' + bg + '">' +
-                '<td class="p-2.5">' + escapeHtml(salesmanSheetDisplayName(row.name)) + '</td>' +
+                '<td class="p-2.5">' + escapeHtml(displayName) + '</td>' +
                 '<td class="p-2.5 text-[#6B4423]">' + escapeHtml(row.caseSize || '—') + '</td>' +
                 '<td class="p-2.5 text-right">' + (row.base != null ? ('$' + row.base.toFixed(2)) : '—') + '</td>' +
-                '<td class="p-2.5 text-right font-semibold">$' + row.sheet.toFixed(2) + '</td>' +
+                '<td class="p-2.5 text-right font-semibold">' + sheetText + '</td>' +
                 '<td class="p-2.5 text-right ' + deltaClass + '">' + deltaText + '</td>' +
                 '</tr>';
         });
