@@ -273,6 +273,14 @@ body { background: #f8f1e9; }
                 <i class="fas fa-map-marked-alt w-6 text-center"></i>
                 <span class="ml-3 nav-text">Customers</span>
             </a>
+            <a href="#" onclick="showSection('inactive-accounts')" class="nav-link flex items-center px-4 py-3 relative">
+                <i class="fas fa-user-clock w-6 text-center"></i>
+                <span class="ml-3 nav-text">Inactive accounts</span>
+                <span id="inactivity-badge"
+                      class="hidden ml-auto min-w-[22px] h-[22px] px-1.5 flex items-center justify-center text-xs font-bold bg-orange-500 text-white rounded-full">
+                    0
+                </span>
+            </a>
             <a href="#" onclick="showInquiriesSection()" class="nav-link flex items-center px-4 py-3 relative">
     <i class="fas fa-question-circle w-6 text-center"></i>
     <span class="ml-3 nav-text">Customer Inquiries</span>
@@ -1078,6 +1086,24 @@ body { background: #f8f1e9; }
             </div>
         </div>
         <!-- ==================== END CUSTOMERS ==================== -->
+
+        <div id="inactive-accounts" class="content-section" style="display: none;">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-6 md:mb-8">
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-bold brand-green">Inactive accounts</h1>
+                    <p class="text-[#6B4423]">Approved customers with no sign-in for 90 days. Approving reactivation sets the account back to Active.</p>
+                </div>
+                <button onclick="showSection('dashboard')"
+                        class="px-4 py-2 text-sm border-2 border-[#6B4423] rounded-xl hover:bg-[#f8f4eb] flex items-center gap-2">
+                    <i class="fas fa-arrow-left"></i>
+                    <span>Dashboard</span>
+                </button>
+            </div>
+            <h2 class="text-lg font-bold brand-green mb-3">Waiting for approval</h2>
+            <div id="inactivity-request-list" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8"></div>
+            <h2 class="text-lg font-bold brand-green mb-3">Deactivated for inactivity</h2>
+            <div id="inactivity-account-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
 
 <!-- ==================== FINANCIALS ==================== -->
         <div id="financials" class="content-section" style="display: none;">
@@ -4630,7 +4656,9 @@ body { background: #f8f1e9; }
 <script src="js/core/stores.js" defer></script>
 <script src="js/core/packaging.js" defer></script>
 <script src="js/core/invoice-pdf.js" defer></script>
+<script src="js/account-inactivity.js" defer></script>
 <script src="js/internal/customers.js" defer></script>
+<script src="js/internal/inactivity.js" defer></script>
 <script src="js/internal/orders.js" defer></script>
 <script src="js/internal/reports.js" defer></script>
 <script src="js/internal/inventory.js" defer></script>
