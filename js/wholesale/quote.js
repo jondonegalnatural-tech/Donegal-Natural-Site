@@ -144,7 +144,10 @@ function schedulePersistOpenQuote() {
 
 function clearStoredOpenQuote(customerId) {
     localStorage.setItem('wholesaleQuote', '[]');
-    if (customerId) localStorage.setItem('wholesaleQuote_' + customerId, '[]');
+    if (customerId) {
+        localStorage.setItem('wholesaleQuote_' + customerId, '[]');
+        localStorage.removeItem('wholesaleQuote_' + customerId + '_updated_at');
+    }
 }
 
 async function deleteOpenQuoteRow(customerId) {
@@ -190,6 +193,7 @@ async function persistOpenQuoteNow() {
                 updated_at: new Date().toISOString()
             }, { onConflict: 'customer_id' });
         if (error) console.warn('persistOpenQuoteNow upsert:', error.message);
+        else localStorage.setItem('wholesaleQuote_' + customer.id + '_updated_at', new Date().toISOString());
         if ((window._openQuoteClearedGen || 0) > writeGen) {
             await deleteOpenQuoteRow(customer.id);
         }
@@ -240,6 +244,12 @@ function removeStaleQuoteItems() {
     }
 }
 
+function openQuoteIsExpired(updatedAt) {
+    const savedAt = new Date(updatedAt || 0).getTime();
+    if (!savedAt || isNaN(savedAt)) return false;
+    return (Date.now() - savedAt) > (15 * 24 * 60 * 60 * 1000);
+}
+
 async function loadOpenQuoteForActiveStore() {
     const customer = window._currentCustomer;
     if (!customer || !customer.id) {
@@ -248,23 +258,39 @@ async function loadOpenQuoteForActiveStore() {
         return;
     }
     const localKey = 'wholesaleQuote_' + customer.id;
+    const stampKey = localKey + '_updated_at';
     try {
         if (typeof supabaseClient !== 'undefined' && supabaseClient) {
             const { data, error } = await supabaseClient
                 .from('customer_open_quotes')
-                .select('items')
+                .select('items, updated_at')
                 .eq('customer_id', customer.id)
                 .maybeSingle();
             if (error) throw error;
             if (data && Array.isArray(data.items) && data.items.length) {
+                if (openQuoteIsExpired(data.updated_at)) {
+                    quoteItems = [];
+                    window._quoteClearConfirmed = true;
+                    clearStoredOpenQuote(customer.id);
+                    localStorage.removeItem(stampKey);
+                    await persistOpenQuoteNow();
+                    return;
+                }
                 quoteItems = quoteItemsFromOpenQuoteRows(data.items);
                 localStorage.setItem(localKey, JSON.stringify(quoteItems));
                 localStorage.setItem('wholesaleQuote', JSON.stringify(quoteItems));
+                if (data.updated_at) localStorage.setItem(stampKey, data.updated_at);
                 return;
             }
         }
     } catch (err) {
         console.warn('loadOpenQuoteForActiveStore:', err && err.message ? err.message : err);
+    }
+    if (openQuoteIsExpired(localStorage.getItem(stampKey))) {
+        quoteItems = [];
+        clearStoredOpenQuote(customer.id);
+        localStorage.removeItem(stampKey);
+        return;
     }
     try {
         const saved = localStorage.getItem(localKey);

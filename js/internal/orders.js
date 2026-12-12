@@ -3920,12 +3920,19 @@ async function loadOpenQuotes() {
     if (!tbody) return;
     tbody.innerHTML = '<tr><td class="p-3 text-[#6B4423]" colspan="6">Loading…</td></tr>';
     try {
+        if (supabaseClient.rpc) {
+            const { error: expireErr } = await supabaseClient.rpc('delete_stale_open_quotes');
+            if (expireErr) console.warn('expire open quotes:', expireErr.message);
+        }
         const { data, error } = await supabaseClient
             .from('customer_open_quotes')
             .select('customer_id, customer_email, customer_name, customer_company, salesman_email, items, item_count, estimated_subtotal, updated_at')
             .order('updated_at', { ascending: false });
         if (error) throw error;
+        const maxAge = 15 * 24 * 60 * 60 * 1000;
         const rows = (data || []).filter(function (row) {
+            const savedAt = new Date(row.updated_at || 0).getTime();
+            if (savedAt && (Date.now() - savedAt) > maxAge) return false;
             return !isSkippedOpenQuoteStore(row);
         });
         window._openQuotesRows = rows;
