@@ -35,7 +35,7 @@ async function loadInactivityAccounts() {
         }
         var accountsRes = await supabaseClient
             .from('customers')
-            .select('id, name, company, email, salesman_email, last_login_at, deactivated_at, status, inactive_reason')
+            .select('id, name, company, email, salesman_email, created_at, last_login_at, deactivated_at, status, inactive_reason')
             .eq('inactive_reason', 'inactivity')
             .order('deactivated_at', { ascending: true });
         if (accountsRes.error) throw accountsRes.error;
@@ -72,7 +72,7 @@ async function loadInactivityAccounts() {
         }
 
         if (!accounts.length) {
-            list.innerHTML = '<p class="text-sm text-[#6B4423]">No accounts are inactive for 90 days without a sign-in.</p>';
+            list.innerHTML = '<p class="text-sm text-[#6B4423]">No accounts are inactive. An account is listed only after it is 90 days old and has not been signed into since then.</p>';
         } else {
             list.innerHTML = accounts.map(function (row) {
                 var label = row.company || row.name || row.email || 'Store';
@@ -80,7 +80,8 @@ async function loadInactivityAccounts() {
                 return '<div class="border-2 border-[#6B4423] rounded-2xl p-4 bg-white">' +
                     '<p class="font-bold text-[#1E4D2B]">' + escapeHtml(label) + '</p>' +
                     '<p class="text-sm text-[#6B4423]">' + escapeHtml(row.name || '') + ' · ' + escapeHtml(row.email || '') + '</p>' +
-                    '<p class="text-sm text-[#6B4423] mt-1">Last sign-in: ' + escapeHtml(formatInactivityWhen(row.last_login_at)) + '</p>' +
+                    '<p class="text-sm text-[#6B4423] mt-1">Account created: ' + escapeHtml(formatInactivityWhen(row.created_at)) + '</p>' +
+                    '<p class="text-sm text-[#6B4423]">Last sign-in: ' + escapeHtml(formatInactivityWhen(row.last_login_at)) + '</p>' +
                     '<p class="text-sm text-[#6B4423]">Deactivated: ' + escapeHtml(formatInactivityWhen(row.deactivated_at)) + escapeHtml(waiting) + '</p>' +
                     '<p class="text-sm text-[#6B4423]">Salesman: ' + escapeHtml(row.salesman_email || 'Unassigned') + '</p>' +
                     '<button type="button" class="mt-3 px-4 py-2 rounded-xl font-semibold text-sm" style="background:#1E4D2B;color:#d4b78f;border:2px solid #6B4423;" onclick="approveInactivityAccount(\'' + String(row.id) + '\')">Approve reactivation</button>' +
