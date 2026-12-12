@@ -184,6 +184,10 @@ async function renderCustomers() {
 
         const quoteByCustomer = {};
         try {
+            if (supabaseClient.rpc) {
+                const { error: expireErr } = await supabaseClient.rpc('delete_stale_open_quotes');
+                if (expireErr) console.warn('expire open quotes:', expireErr.message);
+            }
             const ids = list.map(function (c) { return c.id; }).filter(Boolean);
             if (ids.length) {
                 const { data: quotes, error: quoteErr } = await supabaseClient
@@ -191,7 +195,10 @@ async function renderCustomers() {
                     .select('customer_id, items, item_count, estimated_subtotal, updated_at')
                     .in('customer_id', ids);
                 if (!quoteErr) {
+                    const maxAge = 15 * 24 * 60 * 60 * 1000;
                     (quotes || []).forEach(function (row) {
+                        const savedAt = new Date(row.updated_at || 0).getTime();
+                        if (savedAt && (Date.now() - savedAt) > maxAge) return;
                         quoteByCustomer[String(row.customer_id)] = row;
                     });
                 } else {

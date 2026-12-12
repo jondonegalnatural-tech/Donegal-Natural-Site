@@ -4710,6 +4710,15 @@ async function applyBrianWholesaleSheetPrices() {
     window._wholesaleDisplayNames = {};
     window._wholesaleHiddenPrices = {};
 
+    // Remember catalog market items before this function replaces WHOLESALE_PRICES.
+    const priorMarket = {};
+    (WHOLESALE_PRICES || []).forEach(function (p) {
+        if (!p || !p.name) return;
+        if (p.isMarketPrice || String(p.price || '').toLowerCase().indexOf('market') !== -1) {
+            priorMarket[p.name] = true;
+        }
+    });
+
     const customer = window._currentCustomer;
     const salesmanEmail = String((customer && (customer.salesman_email || customer.salesmanEmail)) || '').toLowerCase().trim();
 
@@ -4782,7 +4791,12 @@ async function applyBrianWholesaleSheetPrices() {
     const next = [];
     Object.keys(prices).forEach(function (name) {
         const raw = prices[name];
+        const rawText = raw == null ? '' : String(raw).trim();
+        const rawSaysMarket = rawText.toLowerCase().indexOf('market') !== -1;
         const n = Number(raw);
+        const hasNumber = rawText !== '' && !rawSaysMarket && isFinite(n);
+        // A blank sheet price on a market item stays Market. A number on the sheet is the later fixed price.
+        const market = rawSaysMarket || (!hasNumber && !!priorMarket[name]);
         const mapped = (typeof brianPackCategories === 'function') ? brianPackCategories(name) : null;
         const cat = (mapped && mapped[0]) || 'Other';
         next.push({
@@ -4790,10 +4804,12 @@ async function applyBrianWholesaleSheetPrices() {
             category: cat,
             subCategory: (mapped && mapped[1]) || '',
             cs: '',
-            price: (!isNaN(n) && raw !== '' && raw != null)
-                ? ((typeof withPriceUnit === 'function') ? withPriceUnit(name, '$' + n.toFixed(2)) : ('$' + n.toFixed(2)))
-                : '',
-            isMarketPrice: false
+            price: market
+                ? 'Market Price'
+                : (hasNumber
+                    ? ((typeof withPriceUnit === 'function') ? withPriceUnit(name, '$' + n.toFixed(2)) : ('$' + n.toFixed(2)))
+                    : ''),
+            isMarketPrice: market
         });
     });
 
