@@ -6,9 +6,6 @@
 async function loadCustomers() {
     showTableLoading('customer-list', 'Loading customers…');
     try {
-        if (window.accountInactivity && window.accountInactivity.sweep) {
-            await window.accountInactivity.sweep();
-        }
         const { data, error } = await supabaseClient
             .from('customers')
             .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items, inactive_reason, deactivated_at, reactivation_approved_at')
@@ -71,7 +68,6 @@ async function loadCustomers() {
     if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
     if (typeof updateNeedsPricingDashboardPreview === 'function') updateNeedsPricingDashboardPreview();
     if (typeof scheduleOverduePricingReminders === 'function') scheduleOverduePricingReminders();
-    if (typeof updateInactivityBadge === 'function') updateInactivityBadge();
 }
 
 function salesmanHasApprovedSheet(email) {
@@ -302,6 +298,7 @@ function renderCustomers() {
                                                : 'bg-gray-200 text-gray-600 hover:bg-gray-300'}">
                                 ${isCustomerEnabled(customer.status) ? 'Active' : 'Inactive'}
                             </button>
+                            ${typeof storeInactivityBadgeHtml === 'function' ? storeInactivityBadgeHtml(customer) : ''}
                             ${!customer.password_changed
                                 ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-orange-100 text-orange-800">Needs Password</span>`
                                 : ''}

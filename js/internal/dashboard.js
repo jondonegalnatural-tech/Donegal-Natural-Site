@@ -201,10 +201,6 @@ function showSection(section) {
     }
 
     // === Customers ===
-        if (section === 'inactive-accounts') {
-        if (typeof loadInactivityAccounts === 'function') loadInactivityAccounts();
-    }
-
         if (section === 'customers') {
         if (isDataFresh(customersLoadedAt) && allCustomers && allCustomers.length >= 0) {
             if (typeof renderCustomers === 'function') renderCustomers();
