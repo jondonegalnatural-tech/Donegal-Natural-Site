@@ -500,14 +500,16 @@ function renderCategorizedPriceSheetTable(prices, listEl) {
         const catalog = catalogByName[name];
         const raw = source[name];
         const fromSheet = raw != null && raw !== '' && !isNaN(Number(raw));
-        const fromCatalog = catalog && catalog.unitPrice != null && catalog.unitPrice !== '' && !isNaN(Number(catalog.unitPrice));
+        const market = !!(catalog && catalog.isMarketPrice) && !fromSheet;
+        const fromCatalog = !market && catalog && catalog.unitPrice != null && catalog.unitPrice !== '' && !isNaN(Number(catalog.unitPrice));
         const price = fromSheet ? Number(raw) : (fromCatalog ? Number(catalog.unitPrice) : NaN);
         if (!name) return;
-        if (isNaN(price) && !window._spsEditing) return;
+        if (isNaN(price) && !market && !window._spsEditing) return;
         const row = {
             name: name,
             caseSize: catalog ? (catalog.caseSize || '') : '',
             price: price,
+            isMarket: market,
             priceAsOf: catalog ? (catalog.priceAsOf || '—') : '—'
         };
         const cats = priceSheetDisplayCategories(name, catalog);
@@ -595,12 +597,15 @@ function renderCategorizedPriceSheetTable(prices, listEl) {
             const priceCell = editing
                 ? ('<input type="number" step="0.01" min="0" class="sps-price w-24 border-2 border-[#6B4423] rounded-lg px-2 py-1 text-right" data-name="' +
                     nameAttr + '" value="' + (hasPrice ? Number(row.price).toFixed(2) : '') + '">' +
-                    (pound ? '<span class="text-xs text-[#6B4423] ml-1">/lb</span>' : ''))
-                : ('<span class="font-semibold">' + (hasPrice
-                    ? ((typeof formatMoneyWithUnit === 'function')
-                        ? formatMoneyWithUnit(row.price, row.name)
-                        : ('$' + Number(row.price).toFixed(2)))
-                    : '—') + '</span>');
+                    (pound ? '<span class="text-xs text-[#6B4423] ml-1">/lb</span>' : '') +
+                    (row.isMarket ? '<span class="text-xs text-[#c56134] ml-1">Market</span>' : ''))
+                : ('<span class="font-semibold">' + (row.isMarket
+                    ? 'Market'
+                    : (hasPrice
+                        ? ((typeof formatMoneyWithUnit === 'function')
+                            ? formatMoneyWithUnit(row.price, row.name)
+                            : ('$' + Number(row.price).toFixed(2)))
+                        : '—')) + '</span>');
             const nick = salesmanSheetDisplayName(row.name);
             const nameCell = editing
                 ? ('<input type="text" class="sps-name w-full border-2 border-[#6B4423] rounded-lg px-2 py-1" data-name="' +
