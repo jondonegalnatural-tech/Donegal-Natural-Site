@@ -6,9 +6,12 @@
 async function loadCustomers() {
     showTableLoading('customer-list', 'Loading customers…');
     try {
+        if (window.accountInactivity && window.accountInactivity.sweep) {
+            await window.accountInactivity.sweep();
+        }
         const { data, error } = await supabaseClient
             .from('customers')
-            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
+            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items, inactive_reason, deactivated_at, reactivation_approved_at')
             .order('created_at', { ascending: false });
 
         if (error) {
@@ -44,6 +47,9 @@ async function loadCustomers() {
                 pricingReminder24hAt: c.pricing_reminder_24h_at || null,
                 assignedAt: c.assigned_at || null,
                 lastLoginAt: c.last_login_at || null,
+                inactiveReason: c.inactive_reason || null,
+                deactivatedAt: c.deactivated_at || null,
+                reactivationApprovedAt: c.reactivation_approved_at || null,
                 salesmanCommissionPercent: c.salesman_commission_percent != null && c.salesman_commission_percent !== ''
                     ? Number(c.salesman_commission_percent)
                     : null,
@@ -65,6 +71,7 @@ async function loadCustomers() {
     if (typeof updateNeedsPricingBadge === 'function') updateNeedsPricingBadge();
     if (typeof updateNeedsPricingDashboardPreview === 'function') updateNeedsPricingDashboardPreview();
     if (typeof scheduleOverduePricingReminders === 'function') scheduleOverduePricingReminders();
+    if (typeof updateInactivityBadge === 'function') updateInactivityBadge();
 }
 
 function salesmanHasApprovedSheet(email) {
@@ -705,7 +712,7 @@ async function matchCustomerForInquiryApproval(email) {
 
     const { data: matches, error: matchError } = await supabaseClient
         .from('customers')
-        .select('id, name, company, email, status, salesman_commission_percent')
+        .select('id, name, company, email, status, salesman_commission_percent, inactive_reason, salesman_email, last_login_at, deactivated_at')
         .ilike('email', emailNorm);
     if (matchError) throw matchError;
 
@@ -1923,14 +1930,27 @@ async function toggleCustomerActive(customerId, event) {
     try {
         const { error } = await supabaseClient
             .from('customers')
-            .update({
+            .update(Object.assign({
                 status: newStatus,
                 updated_at: new Date().toISOString()
-            })
+            }, currentlyEnabled ? {} : {
+                inactive_reason: null,
+                deactivated_at: null,
+                reactivation_approved_at: new Date().toISOString()
+            }))
             .eq('id', customerId);
 
         if (error) throw error;
 
+        if (!currentlyEnabled) {
+            await supabaseClient
+                .from('account_reactivation_requests')
+                .update({ status: 'approved', resolved_at: new Date().toISOString() })
+                .eq('customer_id', customerId)
+                .eq('status', 'pending');
+            customer.inactiveReason = null;
+            customer.deactivatedAt = null;
+        }
         customer.status = newStatus;
         if (typeof renderCustomers === 'function') renderCustomers();
         if (typeof initCustomerMap === 'function') initCustomerMap();
@@ -1981,12 +2001,23 @@ async function setAllCustomersActive(enabled) {
         const ids = selected.map((c) => c.id);
         const { error } = await supabaseClient
             .from('customers')
-            .update({
+            .update(Object.assign({
                 status: newStatus,
                 updated_at: new Date().toISOString()
-            })
+            }, enabled ? {
+                inactive_reason: null,
+                deactivated_at: null,
+                reactivation_approved_at: new Date().toISOString()
+            } : {}))
             .in('id', ids);
         if (error) throw error;
+        if (enabled) {
+            await supabaseClient
+                .from('account_reactivation_requests')
+                .update({ status: 'approved', resolved_at: new Date().toISOString() })
+                .in('customer_id', ids)
+                .eq('status', 'pending');
+        }
         await loadCustomers();
         if (typeof initCustomerMap === 'function') initCustomerMap();
         alert(selected.length + ' customer(s) set to ' + newStatus + '.');

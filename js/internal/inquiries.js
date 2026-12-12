@@ -595,6 +595,7 @@ async function confirmInquiryApproval() {
     }).filter(Boolean).join(', ');
 
     // Inactive (or otherwise not Active/Approved) store → reactivate + issue temp password email
+    const wasInactivityDeactivated = !!(existingCustomer && existingCustomer.inactive_reason === 'inactivity');
     const existingIsInactive = !!(existingCustomer && (
         typeof isCustomerEnabled === 'function'
             ? !isCustomerEnabled(existingCustomer.status)
@@ -611,6 +612,9 @@ async function confirmInquiryApproval() {
             ([existingCustomer.name, existingCustomer.company].filter(Boolean).join(' / ') || email) +
             ').\n' +
             'Current status: ' + (existingCustomer.status || '—') + '\n\n' +
+            (wasInactivityDeactivated
+                ? 'This store was deactivated because nobody signed in for 90 days.\nApproving this inquiry sends Donegal a notice and sets the store back to Active.\n'
+                : '') +
             'Approve will reactivate this store (set to Active).\n' +
             'A temporary password will be emailed to ' + email + ' (same as a new account).\n' +
             'Their current password will stop working.\n' +
@@ -831,6 +835,11 @@ async function confirmInquiryApproval() {
                 require_payment_method: customerPayload.require_payment_method,
                 updated_at: new Date().toISOString()
             };
+            if (wasInactivityDeactivated) {
+                updateFields.inactive_reason = null;
+                updateFields.deactivated_at = null;
+                updateFields.reactivation_approved_at = new Date().toISOString();
+            }
             if (!loginExists || existingIsInactive) {
                 updateFields.onboarding_complete = false;
                 updateFields.password_changed = false;
@@ -911,6 +920,40 @@ async function confirmInquiryApproval() {
         await renderInquiries();
         if (typeof loadCustomers === 'function') await loadCustomers();
         if (typeof initCustomerMap === 'function') initCustomerMap();
+        if (wasInactivityDeactivated && customerId) {
+            const returnedAt = new Date().toISOString();
+            await supabaseClient
+                .from('account_reactivation_requests')
+                .update({ status: 'approved', resolved_at: returnedAt })
+                .eq('customer_id', customerId)
+                .eq('status', 'pending');
+            const { error: returnErr } = await supabaseClient
+                .from('account_reactivation_requests')
+                .insert({
+                    customer_id: customerId,
+                    email: email,
+                    company: company,
+                    customer_name: name,
+                    salesman_email: salesmanEmail,
+                    source: 'inquiry',
+                    status: 'approved',
+                    resolved_at: returnedAt
+                });
+            if (returnErr) console.warn('inactivity inquiry record:', returnErr.message);
+            if (window.accountInactivity && window.accountInactivity.notify) {
+                await window.accountInactivity.notify({
+                    source: 'inquiry',
+                    stores: [{
+                        company: company,
+                        name: name,
+                        email: email,
+                        salesman_email: salesmanEmail,
+                        last_login_at: existingCustomer && existingCustomer.last_login_at
+                    }]
+                });
+            }
+        }
+
         if (salesmanEmail) {
             await notifySalesmanInquiryAssigned({
                 salesmanEmail: salesmanEmail,
@@ -959,6 +1002,7 @@ async function confirmInquiryApproval() {
             alert(
                 'Inquiry approved.\n' +
                 'Inactive store reactivated.\n' +
+                (wasInactivityDeactivated ? 'Donegal was notified that this inactive account came back through a new inquiry.\n' : '') +
                 'Status set to Active.\n' +
                 (salesmanId ? 'Assigned to: ' + salesmanName : 'No salesman assigned (you can assign later)') + '\n\n' +
                 'Customer login email: ' + email + '\n\n' +

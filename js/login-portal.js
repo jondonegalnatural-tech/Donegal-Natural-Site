@@ -8,6 +8,7 @@ const SUPABASE_URL = 'https://kyzfdlzqlckrpdkavxei.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt5emZkbHpxbGNrcnBka2F2eGVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ3ODU0NjEsImV4cCI6MjEwMDM2MTQ2MX0.Y1Sshp1-0lFwKakCgpJtAUpaHNB0PQ1vuo6SOHZcPu4';
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+window.supabaseClient = supabaseClient;
 // =====================================================
 
 // Clear spoofed / stale currentUser when there is no live session
@@ -172,6 +173,61 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 } catch (e) {
                     console.warn('password_changed check failed:', e);
+                }
+            }
+
+            if (profile.role === 'customer' && profile.email && window.accountInactivity) {
+                try {
+                    await window.accountInactivity.sweep();
+                    const { data: storeRows, error: storeErr } = await supabaseClient
+                        .from('customers')
+                        .select('id, name, company, email, status, inactive_reason, last_login_at, salesman_email')
+                        .ilike('email', profile.email);
+                    if (storeErr) console.warn('inactivity lookup:', storeErr.message || storeErr);
+                    const blockedRows = (storeRows || []).filter(window.accountInactivity.isInactivityRow);
+                    if (window.accountInactivity.loginIsBlocked(storeRows || [])) {
+                        window.accountInactivity.showPrompt(blockedRows, {
+                            onCancel: async function () {
+                                window.accountInactivity.hidePrompt();
+                                try { await supabaseClient.auth.signOut(); } catch (signOutErr) {}
+                                localStorage.removeItem('currentUser');
+                            },
+                            onRequest: async function (panel) {
+                                try {
+                                    const added = await window.accountInactivity.requestReactivation();
+                                    if (added > 0) {
+                                        await window.accountInactivity.notify({ source: 'login', stores: blockedRows });
+                                    }
+                                    window.accountInactivity.showPromptResult(
+                                        panel,
+                                        added > 0
+                                            ? 'Your request for reactivation approval was sent. You can sign in again after Donegal approves the account.'
+                                            : 'A reactivation request is already waiting for approval. You can sign in again after Donegal approves the account.'
+                                    );
+                                    var closeBtn = panel.querySelector('[data-close]');
+                                    if (closeBtn) {
+                                        closeBtn.onclick = async function () {
+                                            window.accountInactivity.hidePrompt();
+                                            try { await supabaseClient.auth.signOut(); } catch (signOutErr) {}
+                                            localStorage.removeItem('currentUser');
+                                        };
+                                    }
+                                } catch (requestErr) {
+                                    window.accountInactivity.showPromptResult(
+                                        panel,
+                                        'The reactivation request could not be sent. Try again, or contact support@donegalnatural.com.'
+                                    );
+                                    var retryClose = panel.querySelector('[data-close]');
+                                    if (retryClose) {
+                                        retryClose.onclick = function () { window.accountInactivity.hidePrompt(); };
+                                    }
+                                }
+                            }
+                        });
+                        return;
+                    }
+                } catch (inactivityErr) {
+                    console.warn('inactivity check:', inactivityErr && inactivityErr.message ? inactivityErr.message : inactivityErr);
                 }
             }
 

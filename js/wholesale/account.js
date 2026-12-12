@@ -1145,6 +1145,60 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         window._customerAccounts = customers || [];
 
+        const staffView = !!(user.isViewAs || localStorage.getItem('originalAdminUser') || user.role === 'admin');
+        if (!staffView && window.accountInactivity) {
+            await window.accountInactivity.sweep();
+            const { data: freshRows, error: freshErr } = await supabaseClient
+                .from('customers')
+                .select('*')
+                .ilike('email', email);
+            if (!freshErr && freshRows) window._customerAccounts = freshRows;
+            if (window.accountInactivity.loginIsBlocked(window._customerAccounts)) {
+                const blockedRows = window._customerAccounts.filter(window.accountInactivity.isInactivityRow);
+                window.accountInactivity.showPrompt(blockedRows, {
+                    onCancel: async function () {
+                        window.accountInactivity.hidePrompt();
+                        try { await supabaseClient.auth.signOut(); } catch (signOutErr) {}
+                        localStorage.removeItem('currentUser');
+                        window.location.href = 'login-portal.html';
+                    },
+                    onRequest: async function (panel) {
+                        try {
+                            const added = await window.accountInactivity.requestReactivation();
+                            if (added > 0) {
+                                await window.accountInactivity.notify({ source: 'login', stores: blockedRows });
+                            }
+                            window.accountInactivity.showPromptResult(
+                                panel,
+                                added > 0
+                                    ? 'Your request for reactivation approval was sent. You can sign in again after Donegal approves the account.'
+                                    : 'A reactivation request is already waiting for approval. You can sign in again after Donegal approves the account.'
+                            );
+                            var closeBtn = panel.querySelector('[data-close]');
+                            if (closeBtn) {
+                                closeBtn.onclick = async function () {
+                                    window.accountInactivity.hidePrompt();
+                                    try { await supabaseClient.auth.signOut(); } catch (signOutErr) {}
+                                    localStorage.removeItem('currentUser');
+                                    window.location.href = 'login-portal.html';
+                                };
+                            }
+                        } catch (requestErr) {
+                            window.accountInactivity.showPromptResult(
+                                panel,
+                                'The reactivation request could not be sent. Try again, or contact support@donegalnatural.com.'
+                            );
+                            var retryClose = panel.querySelector('[data-close]');
+                            if (retryClose) {
+                                retryClose.onclick = function () { window.accountInactivity.hidePrompt(); };
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+        }
+
         // Resolve which store is active
         const savedId = localStorage.getItem('activeCustomerId');
         let active = null;
