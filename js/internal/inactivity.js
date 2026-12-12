@@ -72,7 +72,7 @@ async function loadInactivityAccounts() {
         }
 
         if (!accounts.length) {
-            list.innerHTML = '<p class="text-sm text-[#6B4423]">No accounts are inactive. An account is listed only after it is 90 days old and has not been signed into since then.</p>';
+            list.innerHTML = '<p class="text-sm text-[#6B4423]">No accounts are inactive. A store is listed only after 90 days from its account date or pricing approval, whichever is later.</p>';
         } else {
             list.innerHTML = accounts.map(function (row) {
                 var label = row.company || row.name || row.email || 'Store';

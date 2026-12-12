@@ -70,7 +70,7 @@
             ? 'Inactive account accepted on a new inquiry'
             : 'Reactivation requested after 90 days inactive';
         var intro = source === 'inquiry'
-            ? 'An account deactivated after 90 days from its creation date, with no sign-in since then, was accepted on a new wholesale inquiry. The store is Active again.'
+            ? 'An account deactivated 90 days after it was created or pricing was approved was accepted on a new wholesale inquiry. The store is Active again.'
             : 'A customer signed in after their account was deactivated for inactivity and asked for reactivation approval. The account stays inactive until it is approved on the Inactive accounts list.';
         var text = intro + '\n\n' + lines + '\n';
         var recipients = ['support@donegalnatural.com', 'inquiry@donegalnatural.com'];

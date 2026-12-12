@@ -613,7 +613,7 @@ async function confirmInquiryApproval() {
             ').\n' +
             'Current status: ' + (existingCustomer.status || '—') + '\n\n' +
             (wasInactivityDeactivated
-                ? 'This store was deactivated because the account is more than 90 days old and has not been signed into since then.\nApproving this inquiry sends Donegal a notice and sets the store back to Active.\n'
+                ? 'This store was deactivated because 90 days have passed since the account was created or pricing was approved.\nApproving this inquiry sends Donegal a notice and sets the store back to Active.\n'
                 : '') +
             'Approve will reactivate this store (set to Active).\n' +
             'A temporary password will be emailed to ' + email + ' (same as a new account).\n' +
