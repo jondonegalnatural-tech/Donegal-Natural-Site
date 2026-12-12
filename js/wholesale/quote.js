@@ -142,7 +142,22 @@ function schedulePersistOpenQuote() {
     }, 1000);
 }
 
+function clearStoredOpenQuote(customerId) {
+    localStorage.setItem('wholesaleQuote', '[]');
+    if (customerId) localStorage.setItem('wholesaleQuote_' + customerId, '[]');
+}
+
+async function deleteOpenQuoteRow(customerId) {
+    const { error } = await supabaseClient
+        .from('customer_open_quotes')
+        .delete()
+        .eq('customer_id', customerId);
+    if (error) console.warn('persistOpenQuoteNow delete:', error.message);
+}
+
 async function persistOpenQuoteNow() {
+    const writeGen = (window._openQuoteWriteGen || 0) + 1;
+    window._openQuoteWriteGen = writeGen;
     try {
         if (typeof supabaseClient === 'undefined' || !supabaseClient) return;
         const customer = window._currentCustomer;
@@ -154,13 +169,12 @@ async function persistOpenQuoteNow() {
         if (!quoteItems || quoteItems.length === 0) {
             if (!window._quoteClearConfirmed) return;
             window._quoteClearConfirmed = false;
-            const { error } = await supabaseClient
-                .from('customer_open_quotes')
-                .delete()
-                .eq('customer_id', customer.id);
-            if (error) console.warn('persistOpenQuoteNow delete:', error.message);
+            window._openQuoteClearedGen = writeGen;
+            clearStoredOpenQuote(customer.id);
+            await deleteOpenQuoteRow(customer.id);
             return;
         }
+        if ((window._openQuoteClearedGen || 0) >= writeGen) return;
         const items = buildOpenQuoteItems();
         const { error } = await supabaseClient
             .from('customer_open_quotes')
@@ -176,6 +190,9 @@ async function persistOpenQuoteNow() {
                 updated_at: new Date().toISOString()
             }, { onConflict: 'customer_id' });
         if (error) console.warn('persistOpenQuoteNow upsert:', error.message);
+        if ((window._openQuoteClearedGen || 0) > writeGen) {
+            await deleteOpenQuoteRow(customer.id);
+        }
     } catch (err) {
         console.warn('persistOpenQuoteNow:', err && err.message ? err.message : err);
     }
@@ -1013,9 +1030,10 @@ async function submitQuote() {
         });
 
         quoteItems = [];
-        localStorage.setItem('wholesaleQuote', JSON.stringify(quoteItems));
+        window._quoteClearConfirmed = true;
+        clearStoredOpenQuote(customer && customer.id);
         updateQuoteSidebar();
-        if (typeof persistOpenQuoteNow === 'function') persistOpenQuoteNow();
+        if (typeof persistOpenQuoteNow === 'function') await persistOpenQuoteNow();
 
         // Phase 1: open pro forma immediately with the new order
         const newOrder = {
