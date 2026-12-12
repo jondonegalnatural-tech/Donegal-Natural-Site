@@ -227,6 +227,7 @@ async function renderCustomers() {
 
             const assignedAt = c.assigned_at ? new Date(c.assigned_at) : null;
             const createdAt = c.created_at ? new Date(c.created_at) : null;
+            const lastLoginAt = c.last_login_at ? new Date(c.last_login_at) : null;
             const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
             const isNew = assignedAt && (Date.now() - assignedAt.getTime()) < fiveDaysMs;
 
@@ -245,7 +246,10 @@ async function renderCustomers() {
             const pricingBadge = needsPricing
                 ? `<div style="margin-top:0.5rem;font-size:0.75rem;font-weight:700;color:#c2410c;">Pricing not approved yet${waitingDays == null ? '' : ' · ' + waitingDays + ' day' + (waitingDays === 1 ? '' : 's')}</div>`
                 : '';
-            const timingLine = `<div style="margin-top:0.35rem;font-size:0.75rem;color:#6B4423;">Account ${salesmanDateLabel(createdAt)} · Assigned ${salesmanDateLabel(assignedAt)}</div>`;
+            const lastLoginLabel = lastLoginAt && !isNaN(lastLoginAt.getTime())
+                ? salesmanDateLabel(lastLoginAt)
+                : 'Never';
+            const timingLine = `<div style="margin-top:0.35rem;font-size:0.75rem;color:#6B4423;">Account ${salesmanDateLabel(createdAt)} · Assigned ${salesmanDateLabel(assignedAt)} · Last login ${lastLoginLabel}</div>`;
 
             const showCommission = (typeof canEditCustomerCommission === 'function' && canEditCustomerCommission())
                 && c.salesman_commission_percent != null
