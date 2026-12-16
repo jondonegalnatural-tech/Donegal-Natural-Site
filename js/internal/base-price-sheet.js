@@ -432,18 +432,46 @@ async function renamePriceSheetKeys(tableName, oldName, newName) {
         .from(tableName)
         .select('id, prices');
     if (error) throw error;
-    if (!data || !data.length) return;
-
-    for (const row of data) {
-        const prices = row.prices && typeof row.prices === 'object' ? { ...row.prices } : {};
-        if (!Object.prototype.hasOwnProperty.call(prices, oldName)) continue;
-        if (oldName !== newName) {
-            prices[newName] = prices[oldName];
-            delete prices[oldName];
+    if (data && data.length) {
+        for (const row of data) {
+            const prices = row.prices && typeof row.prices === 'object' ? { ...row.prices } : {};
+            if (!Object.prototype.hasOwnProperty.call(prices, oldName)) continue;
+            if (oldName !== newName) {
+                prices[newName] = prices[oldName];
+                delete prices[oldName];
+            }
+            const { error: updErr } = await supabaseClient
+                .from(tableName)
+                .update({ prices: prices, updated_at: new Date().toISOString() })
+                .eq('id', row.id);
+            if (updErr) throw updErr;
         }
+    }
+    if (tableName === 'customer_price_sheets' && oldName !== newName) {
+        await renameLockedSpecialPriceItems(oldName, newName);
+    }
+}
+
+async function renameLockedSpecialPriceItems(oldName, newName) {
+    const { data, error } = await supabaseClient
+        .from('customers')
+        .select('id, special_price_items');
+    if (error) throw error;
+    for (const row of (data || [])) {
+        const items = Array.isArray(row.special_price_items) ? row.special_price_items : [];
+        if (!items.length) continue;
+        let changed = false;
+        const next = items.map(function (name) {
+            if (name === oldName) {
+                changed = true;
+                return newName;
+            }
+            return name;
+        });
+        if (!changed) continue;
         const { error: updErr } = await supabaseClient
-            .from(tableName)
-            .update({ prices: prices, updated_at: new Date().toISOString() })
+            .from('customers')
+            .update({ special_price_items: next })
             .eq('id', row.id);
         if (updErr) throw updErr;
     }

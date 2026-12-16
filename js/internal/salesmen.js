@@ -869,10 +869,49 @@ function isJakePetSupplyCustomer(customer) {
     return false;
 }
 
+function priceSheetNameKey(name) {
+    return String(name || '')
+        .toLowerCase()
+        .replace(/[“”]/g, '"')
+        .replace(/[‘’]/g, "'")
+        .replace(/\./g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function elkyTrainingBagOunces(name) {
+    const key = priceSheetNameKey(name);
+    if (key.indexOf('elky') === -1 || key.indexOf('training') === -1) return '';
+    const match = key.match(/(^|[^0-9])(8|12)\s*oz([^0-9]|$)/);
+    return match ? match[2] : '';
+}
+
+function findSheetPriceEntry(prices, name) {
+    if (!prices || typeof prices !== 'object' || !name) return null;
+    if (Object.prototype.hasOwnProperty.call(prices, name) && prices[name] != null && prices[name] !== '') {
+        return { key: name, price: prices[name] };
+    }
+    const want = priceSheetNameKey(name);
+    if (!want) return null;
+    const hit = Object.keys(prices).find(function (key) {
+        return priceSheetNameKey(key) === want && prices[key] != null && prices[key] !== '';
+    });
+    return hit ? { key: hit, price: prices[hit] } : null;
+}
+
 function applyJakeElkyTrainingPrices(prices) {
     const next = Object.assign({}, prices || {});
-    next['8oz. Bags of USA Elky Training Treats'] = 6.15;
-    next['12oz. Bags of USA Elky Training Treats'] = 8.15;
+    const specials = { '8': 6.15, '12': 8.15 };
+    const matched = { '8': false, '12': false };
+    Object.keys(next).forEach(function (key) {
+        const ounces = elkyTrainingBagOunces(key);
+        if (!ounces || specials[ounces] == null) return;
+        next[key] = specials[ounces];
+        matched[ounces] = true;
+    });
+    // Brian's sheet currently lists these without the period after oz.
+    if (!matched['8']) next['8oz Bags of USA Elky Training Treats'] = 6.15;
+    if (!matched['12']) next['12oz Bags of USA Elky Training Treats'] = 8.15;
     return next;
 }
 
@@ -880,6 +919,31 @@ async function applyNewSalesmanPriceSheetToCustomer(customer, newSalesmanEmail, 
     const quiet = !!(opts && opts.quiet);
     const dest = String(newSalesmanEmail || '').toLowerCase().trim();
     if (!customer || !customer.id) return { ok: false, reason: 'Missing customer' };
+    const missingLocks = customer.special_pricing == null && customer.specialPricing == null
+        && !Array.isArray(customer.special_price_items)
+        && !Array.isArray(customer.specialPriceItems);
+    if (missingLocks || !customer.email || !(customer.company || customer.name)) {
+        const { data: lockRow } = await supabaseClient
+            .from('customers')
+            .select('email, company, name, special_pricing, special_price_items')
+            .eq('id', customer.id)
+            .maybeSingle();
+        if (lockRow) {
+            customer = Object.assign({}, customer, {
+                email: customer.email || lockRow.email,
+                company: customer.company || lockRow.company,
+                name: customer.name || lockRow.name,
+                special_pricing: customer.special_pricing != null ? customer.special_pricing : lockRow.special_pricing,
+                specialPricing: customer.specialPricing != null ? customer.specialPricing : lockRow.special_pricing,
+                special_price_items: Array.isArray(customer.special_price_items)
+                    ? customer.special_price_items
+                    : (Array.isArray(lockRow.special_price_items) ? lockRow.special_price_items : []),
+                specialPriceItems: Array.isArray(customer.specialPriceItems)
+                    ? customer.specialPriceItems
+                    : (Array.isArray(lockRow.special_price_items) ? lockRow.special_price_items : [])
+            });
+        }
+    }
     if (typeof shouldSkipSalesmanPricePush === 'function' && shouldSkipSalesmanPricePush(customer)) {
         return { ok: true, skipped: true };
     }
@@ -917,8 +981,10 @@ async function applyNewSalesmanPriceSheetToCustomer(customer, newSalesmanEmail, 
     if (lockedItems.length && prevSheet && prevSheet.prices) {
         lockedItems.forEach(function (name) {
             if (!name) return;
-            if (prevSheet.prices[name] == null || prevSheet.prices[name] === '') return;
-            prices[name] = prevSheet.prices[name];
+            const prev = findSheetPriceEntry(prevSheet.prices, name);
+            if (!prev) return;
+            const destEntry = findSheetPriceEntry(prices, name);
+            prices[destEntry ? destEntry.key : name] = prev.price;
         });
     }
     // Jake Elky specials win last for Jake Pet Supply on Brian's sheet
@@ -1823,6 +1889,8 @@ window.setSalesmanPriceSheetEditMode = setSalesmanPriceSheetEditMode;
 window.toggleSalesmanPriceSheetEdit = toggleSalesmanPriceSheetEdit;
 window.collectSalesmanPriceSheetInputs = collectSalesmanPriceSheetInputs;
 window.isJakePetSupplyCustomer = isJakePetSupplyCustomer;
+window.priceSheetNameKey = priceSheetNameKey;
+window.findSheetPriceEntry = findSheetPriceEntry;
 window.applyJakeElkyTrainingPrices = applyJakeElkyTrainingPrices;
 window.applyNewSalesmanPriceSheetToCustomer = applyNewSalesmanPriceSheetToCustomer;
 window.shouldSkipSalesmanPricePush = shouldSkipSalesmanPricePush;

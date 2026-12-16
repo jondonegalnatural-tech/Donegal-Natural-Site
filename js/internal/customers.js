@@ -1470,7 +1470,7 @@ async function toggleCustomerSpecialPricing(on) {
 
 
 function normSpecialName(s) {
-    return String(s || '').toLowerCase().replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+    return String(s || '').toLowerCase().replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\./g, '').replace(/\s+/g, ' ').trim();
 }
 
 async function openCustomerProtectedSheet(customerId) {
@@ -1507,11 +1507,13 @@ async function openCustomerProtectedSheet(customerId) {
             .maybeSingle();
         if (cs && cs.prices) {
             const lockedNames = {};
-            (customer.specialPriceItems || []).forEach(function (n) { lockedNames[n] = true; });
+            (customer.specialPriceItems || []).forEach(function (n) { lockedNames[normSpecialName(n)] = true; });
             Object.keys(cs.prices).forEach(function (name) {
-                if (lockedNames[name] && cs.prices[name] != null) {
-                    prices[name] = cs.prices[name];
-                }
+                if (!lockedNames[normSpecialName(name)] || cs.prices[name] == null) return;
+                const dest = Object.keys(prices).find(function (key) {
+                    return normSpecialName(key) === normSpecialName(name);
+                }) || name;
+                prices[dest] = cs.prices[name];
             });
         }
         window._spsDisplayNames = {};
