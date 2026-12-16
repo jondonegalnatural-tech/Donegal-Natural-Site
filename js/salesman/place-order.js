@@ -768,10 +768,20 @@ async function loadBrianPlaceOrderPrices(customer) {
             .eq('customer_id', customer.id)
             .maybeSingle();
         if (custSheet && custSheet.prices && typeof custSheet.prices === 'object') {
+            const customerPrices = custSheet.prices;
+            const byNorm = {};
+            Object.keys(customerPrices).forEach(function (name) {
+                if (customerPrices[name] == null || customerPrices[name] === '') return;
+                const norm = String(name || '').toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+                if (norm && byNorm[norm] == null) byNorm[norm] = customerPrices[name];
+            });
             Object.keys(prices).forEach(function (name) {
-                if (custSheet.prices[name] != null && custSheet.prices[name] !== '') {
-                    prices[name] = custSheet.prices[name];
+                if (customerPrices[name] != null && customerPrices[name] !== '') {
+                    prices[name] = customerPrices[name];
+                    return;
                 }
+                const norm = String(name || '').toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+                if (norm && byNorm[norm] != null) prices[name] = byNorm[norm];
             });
             // Brian's customers cannot gain products that are not already sheet keys.
             if (!brianCustomer) {
