@@ -1164,8 +1164,13 @@ onboardingSection.innerHTML = `
             Special pricing — do not overwrite this sheet on salesman push
         </label>
         <button type="button"
-                onclick="openCustomerProtectedSheet('${customer.id}')"
+                onclick="openAdminCustomerPricingEditor('${customer.id}')"
                 class="mb-3 w-full px-4 py-2.5 bg-[#1E4D2B] text-[#d4b78f] rounded-xl font-semibold text-sm">
+            Edit customer pricing
+        </button>
+        <button type="button"
+                onclick="openCustomerProtectedSheet('${customer.id}')"
+                class="mb-3 w-full px-4 py-2.5 border-2 border-[#6B4423] rounded-xl font-semibold text-sm">
             View price sheet by category
         </button>
         <p class="text-xs text-[#6B4423] mb-3">${
@@ -1343,6 +1348,10 @@ function hideEditCustomerModal() {
 }
 
 async function openSetCustomerPricing(customerId) {
+    if (typeof openAdminCustomerPricingEditor === 'function') {
+        await openAdminCustomerPricingEditor(customerId);
+        return;
+    }
     const customer = (allCustomers || []).find(function (c) {
         return String(c.id) === String(customerId);
     });
@@ -1353,11 +1362,6 @@ async function openSetCustomerPricing(customerId) {
     if (typeof showCustomerDetail === 'function') {
         await showCustomerDetail(customer.name);
     }
-    setTimeout(function () {
-        if (typeof openReportsCustomerPriceSheet === 'function') {
-            openReportsCustomerPriceSheet(customerId);
-        }
-    }, 0);
 }
 
 async function notifyCustomerPricingReady(customer) {
@@ -3074,9 +3078,9 @@ async function showNeedsPricingPanel() {
                 '</div>' +
                 '<div class="flex flex-col gap-2">' +
                 '<button type="button" onclick="openNeedsPricingCustomer(\'' + safeId + '\', \'' + safeName + '\')" ' +
-                'class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-white">Open</button>' +
+                'class="px-3 py-1.5 text-xs font-semibold bg-[#1E4D2B] text-[#d4b78f] rounded-lg hover:bg-[#254a2f]">Edit pricing</button>' +
                 '<button type="button" onclick="approveNeedsPricingCustomer(\'' + safeId + '\')" ' +
-                'class="px-3 py-1.5 text-xs font-semibold bg-[#1E4D2B] text-[#d4b78f] rounded-lg hover:bg-[#254a2f]">Approve pricing</button>' +
+                'class="px-3 py-1.5 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-white">Approve current prices</button>' +
                 '</div>' +
                 '</div>' +
                 '</div>'
@@ -3103,6 +3107,10 @@ async function showNeedsPricingPanel() {
 
 async function openNeedsPricingCustomer(customerId, customerName) {
     hideNeedsPricingPanel();
+    if (customerId && typeof openAdminCustomerPricingEditor === 'function') {
+        await openAdminCustomerPricingEditor(customerId);
+        return;
+    }
     if (customerId && typeof openSetCustomerPricing === 'function') {
         await openSetCustomerPricing(customerId);
         return;
