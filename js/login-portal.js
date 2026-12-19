@@ -155,6 +155,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
+            if (window.DonegalNativeApp?.isNativeApp() && !window.DonegalNativeApp.isAllowedRole(profile.role)) {
+                try { await supabaseClient.auth.signOut(); } catch (_) {}
+                localStorage.removeItem('currentUser');
+                showError("This iPhone app is for Donegal Natural admin accounts right now. Store and salesman access is coming next.", {
+                    email: profile.email || username,
+                    step: 'app_role_blocked',
+                    summary: 'This account is not open in the iPhone app yet.'
+                });
+                return;
+            }
+
             // Decide whether password change is still required
             let mustChange = !!profile.must_change_password;
 
