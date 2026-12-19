@@ -352,19 +352,6 @@ function showAccountInfo() {
                     <p class="text-[#6B4423] font-semibold">Onboarding</p>
                     <p>${active.onboarding_complete ? 'Complete' : 'Incomplete'}</p>
                 </div>
-                <div class="md:col-span-2">
-                    <div class="flex justify-between items-start gap-3">
-                        <div>
-                            <p class="text-[#6B4423] font-semibold">Payment on file</p>
-                            <p>${escapeHtml(paymentMethodLabel(active))}</p>
-                            <p class="text-xs text-[#6B4423] mt-1">Card or ACH last 4 only. We are not charging this method from the portal.</p>
-                        </div>
-                        <button type="button" onclick="openPaymentMethodModal()"
-                                class="px-4 py-1.5 text-sm border-2 border-[#6B4423] rounded-xl hover:bg-[#f8f4eb] font-semibold text-[#1E4D2B]">
-                            Edit
-                        </button>
-                    </div>
-                </div>
             </div>
         </div>
     `;
