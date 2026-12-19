@@ -153,6 +153,8 @@
             return displayName(a).localeCompare(displayName(b));
         });
 
+        renderAdminCustomerPricingBulkCategories();
+
         if (!names.length) {
             list.innerHTML = '<p class="text-sm text-[#6B4423] p-3">' +
                 (query ? 'No products match that search.' : 'No prices on this sheet yet.') +
@@ -201,9 +203,12 @@
                     '</div>' +
                     '</div>';
             }).join('');
+            const catChecked = adminCustomerPricingBulkCategorySelected(cat) ? ' checked' : '';
             return '<div class="mb-4">' +
-                '<p class="text-xs font-bold uppercase tracking-wide text-[#6B4423] mb-1">' + escapeHtml(cat) +
-                ' · ' + grouped[cat].length + '</p>' + rows + '</div>';
+                '<label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#6B4423] mb-1">' +
+                '<input type="checkbox" class="admin-cp-bulk-cat accent-[#1E4D2B]" data-cat="' + escapeHtml(cat) + '"' +
+                catChecked + ' onchange="toggleAdminCustomerPricingBulkCategory(this)">' +
+                '<span>' + escapeHtml(cat) + ' · ' + grouped[cat].length + '</span></label>' + rows + '</div>';
         }).join('');
         updateAdminCustomerPricingSummary();
     }
@@ -258,6 +263,7 @@
         window._adminCustomerPricingBase = {};
         window._adminCustomerPricingDisplayNames = {};
         window._adminCustomerPricingExistingDisplayNames = null;
+        window._adminCustomerPricingBulkCats = null;
 
         const modal = document.getElementById('admin-customer-pricing-modal');
         const label = document.getElementById('admin-cp-customer-label');
@@ -319,6 +325,77 @@
         updateAdminCustomerPricingSummary();
     }
 
+    function adminCustomerPricingCategories() {
+        const draft = window._adminCustomerPricingDraft || {};
+        const seen = {};
+        Object.keys(draft).forEach(function (name) {
+            seen[categoryFor(name)] = true;
+        });
+        return Object.keys(seen).sort(function (a, b) {
+            if (typeof priceSheetCategorySortIndex === 'function') {
+                const diff = priceSheetCategorySortIndex(a) - priceSheetCategorySortIndex(b);
+                if (diff) return diff;
+            }
+            return a.localeCompare(b);
+        });
+    }
+
+    function adminCustomerPricingBulkCategorySelected(cat) {
+        const selected = window._adminCustomerPricingBulkCats;
+        if (!selected) return true;
+        return selected.indexOf(cat) !== -1;
+    }
+
+    function selectedAdminCustomerPricingBulkCategories() {
+        const cats = adminCustomerPricingCategories();
+        if (!window._adminCustomerPricingBulkCats) return cats.slice();
+        return cats.filter(function (cat) {
+            return window._adminCustomerPricingBulkCats.indexOf(cat) !== -1;
+        });
+    }
+
+    function renderAdminCustomerPricingBulkCategories() {
+        const box = document.getElementById('admin-cp-bulk-cats');
+        if (!box) return;
+        const cats = adminCustomerPricingCategories();
+        if (!cats.length) {
+            box.innerHTML = '';
+            return;
+        }
+        const allOn = selectedAdminCustomerPricingBulkCategories().length === cats.length;
+        box.innerHTML = '<div class="flex flex-wrap items-center gap-2 mt-1">' +
+            '<button type="button" onclick="setAdminCustomerPricingBulkCategories(' + (allOn ? 'false' : 'true') + ')"' +
+            ' class="px-2 py-1 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-white">' +
+            (allOn ? 'Clear categories' : 'Select all categories') + '</button>' +
+            cats.map(function (cat) {
+                const checked = adminCustomerPricingBulkCategorySelected(cat) ? ' checked' : '';
+                return '<label class="inline-flex items-center gap-1 text-xs font-semibold text-[#1E4D2B] bg-white border border-[#d4b78f] rounded-lg px-2 py-1">' +
+                    '<input type="checkbox" class="admin-cp-bulk-cat accent-[#1E4D2B]" data-cat="' + escapeHtml(cat) + '"' +
+                    checked + ' onchange="toggleAdminCustomerPricingBulkCategory(this)">' +
+                    escapeHtml(cat) + '</label>';
+            }).join('') +
+            '</div>';
+    }
+
+    function toggleAdminCustomerPricingBulkCategory(input) {
+        if (!input) return;
+        const cat = input.getAttribute('data-cat') || '';
+        const cats = adminCustomerPricingCategories();
+        let selected = window._adminCustomerPricingBulkCats
+            ? window._adminCustomerPricingBulkCats.slice()
+            : cats.slice();
+        const on = input.checked === true;
+        if (on && selected.indexOf(cat) === -1) selected.push(cat);
+        if (!on) selected = selected.filter(function (item) { return item !== cat; });
+        window._adminCustomerPricingBulkCats = selected;
+        renderAdminCustomerPricingEditor();
+    }
+
+    function setAdminCustomerPricingBulkCategories(selectAll) {
+        window._adminCustomerPricingBulkCats = selectAll ? adminCustomerPricingCategories() : [];
+        renderAdminCustomerPricingEditor();
+    }
+
     function applyAdminCustomerPricingBulkPercent() {
         const box = document.getElementById('admin-cp-bulk-pct');
         const pct = parseFloat(box && box.value);
@@ -331,13 +408,23 @@
             return;
         }
         const draft = collectAdminCustomerPrices();
-        const names = Object.keys(draft);
+        const selected = selectedAdminCustomerPricingBulkCategories();
+        if (!selected.length) {
+            alert('Check at least one category on this approval sheet.');
+            return;
+        }
+        const names = Object.keys(draft).filter(function (name) {
+            return selected.indexOf(categoryFor(name)) !== -1;
+        });
         if (!names.length) {
-            alert('Price sheet is still loading.');
+            alert('No prices in the selected categories.');
             return;
         }
         const label = (pct > 0 ? '+' : '') + pct + '%';
-        if (!confirm('Apply ' + label + ' to every price on this customer sheet?\n\nThis changes the numbers on screen. Click Save prices, or Save and approve, to write them.')) {
+        const scope = selected.length === adminCustomerPricingCategories().length
+            ? 'every category on this approval sheet'
+            : selected.join(', ');
+        if (!confirm('Apply ' + label + ' to ' + scope + '?\n\nThis changes the numbers on screen. Click Save prices, or Save and approve, to write them.')) {
             return;
         }
         const factor = 1 + (pct / 100);
@@ -346,7 +433,7 @@
         });
         window._adminCustomerPricingDraft = draft;
         renderAdminCustomerPricingEditor();
-        setEditorStatus('Applied ' + label + ' on screen. Save to keep these prices.');
+        setEditorStatus('Applied ' + label + ' to ' + names.length + ' price(s). Save to keep these prices.');
     }
 
     async function saveAdminCustomerPricing(opts) {
@@ -450,5 +537,7 @@
     window.renderAdminCustomerPricingEditor = renderAdminCustomerPricingEditor;
     window.onAdminCustomerPriceInput = onAdminCustomerPriceInput;
     window.applyAdminCustomerPricingBulkPercent = applyAdminCustomerPricingBulkPercent;
+    window.toggleAdminCustomerPricingBulkCategory = toggleAdminCustomerPricingBulkCategory;
+    window.setAdminCustomerPricingBulkCategories = setAdminCustomerPricingBulkCategories;
     window.saveAdminCustomerPricing = saveAdminCustomerPricing;
 })();
