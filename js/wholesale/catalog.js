@@ -2773,7 +2773,7 @@ function openProductImageLightbox(paths, startIndex) {
 
     const modal = document.createElement('div');
     modal.id = 'product-image-lightbox';
-    modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-[1000] p-4';
+    modal.className = 'fixed inset-0 flex items-center justify-center z-[1000] p-4';
     modal.onclick = (e) => {
         if (e.target === modal) closeProductImageLightbox();
     };
@@ -2782,9 +2782,12 @@ function openProductImageLightbox(paths, startIndex) {
     frame.className = 'relative bg-white rounded-2xl border-2 border-[#6B4423] p-3 max-w-3xl w-full max-h-[90vh] flex flex-col items-center';
     frame.onclick = (e) => e.stopPropagation();
 
+    const stage = document.createElement('div');
+    stage.className = 'product-image-lightbox-stage';
+
     const img = document.createElement('img');
     img.alt = 'Product photo';
-    img.className = 'max-h-[70vh] w-auto max-w-full object-contain rounded-xl';
+    img.className = 'product-image-lightbox-photo';
     img.src = list[index];
     img.onerror = function () {
         this.onerror = null;
@@ -2808,8 +2811,9 @@ function openProductImageLightbox(paths, startIndex) {
     closeBtn.textContent = '×';
     closeBtn.onclick = closeProductImageLightbox;
 
+    stage.appendChild(img);
     frame.appendChild(closeBtn);
-    frame.appendChild(img);
+    frame.appendChild(stage);
     frame.appendChild(caption);
 
     if (list.length > 1) {
