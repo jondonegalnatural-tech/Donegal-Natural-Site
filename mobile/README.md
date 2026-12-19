@@ -26,20 +26,23 @@ Then open the project in Expo Go on an iPhone, or make a development build.
 
 ## TestFlight
 
-This machine cannot sign an iPhone build. After the Apple Developer account is connected:
+The Expo project is `@jondonegalnatural-tech/donegal-natural`. The iOS bundle ID `com.donegalnatural.app` is registered on Apple team `SSJ95M6KZ9`.
 
-1. Create an Expo account if needed, then run `npx eas-cli@latest login` inside `mobile/`.
-2. Run `npx eas-cli@latest init` to link the project.
-3. In [App Store Connect](https://appstoreconnect.apple.com), create an app with bundle ID `com.donegalnatural.app`.
-4. Run `npx eas-cli@latest credentials -p ios` and choose the Donegal Natural Apple team.
-5. Build and upload:
+Apple does not allow the App Store Connect app record to be created with an API key. Before the finished build can be uploaded:
+
+1. Open [App Store Connect](https://appstoreconnect.apple.com/apps).
+2. Choose the plus button, then New App.
+3. Set the platform to iOS, the name to Donegal Natural, the primary language to English (U.S.), and the bundle ID to `com.donegalnatural.app`.
+4. Use a unique SKU such as `donegal-natural-ios`.
+5. Leave user access on Full Access so the App Store Connect API key can see the new app.
+
+After that record exists, upload the production build:
 
 ```bash
 cd mobile
-npx eas-cli@latest build -p ios --profile production
-npx eas-cli@latest submit -p ios --profile production --latest
+npx eas-cli@latest submit -p ios --profile production --id BUILD_ID
 ```
 
-6. In App Store Connect, add internal testers in TestFlight after Apple finishes processing the build.
+Then add internal testers in TestFlight after Apple finishes processing the build.
 
 The privacy policy URL for the listing is https://www.donegalnaturaldogtreats.com/privacy.
