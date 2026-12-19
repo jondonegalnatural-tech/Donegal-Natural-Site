@@ -15,10 +15,11 @@ export const APP_USER_AGENT_TOKEN = 'DonegalNaturalApp/1.0';
 export type PortalRole = 'admin' | 'salesman' | 'customer';
 
 /**
- * Who can use the iPhone app today.
- * Add "salesman" and "customer" here when those accounts should sign in.
+ * Who can use the iPhone app.
+ * Admin view-as switches the saved role to salesman or customer, so those
+ * roles stay open with admin.
  */
-export const APP_ALLOWED_ROLES: readonly PortalRole[] = ['admin'];
+export const APP_ALLOWED_ROLES: readonly PortalRole[] = ['admin', 'salesman', 'customer'];
 
 export const ROLE_PORTAL_PATHS: Record<PortalRole, readonly string[]> = {
   admin: ['/internal-portal', '/internal-portal.html'],

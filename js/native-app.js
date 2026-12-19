@@ -1,7 +1,7 @@
 // Detect the Donegal Natural iPhone app and keep the website in step with it.
 (function () {
     var TOKEN = 'DonegalNaturalApp';
-    var ALLOWED_ROLES = ['admin']; // Add "salesman" and "customer" for the later rollout.
+    var ALLOWED_ROLES = ['admin', 'salesman', 'customer'];
 
     function isNativeApp() {
         return String(navigator.userAgent || '').indexOf(TOKEN) !== -1;

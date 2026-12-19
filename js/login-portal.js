@@ -158,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (window.DonegalNativeApp?.isNativeApp() && !window.DonegalNativeApp.isAllowedRole(profile.role)) {
                 try { await supabaseClient.auth.signOut(); } catch (_) {}
                 localStorage.removeItem('currentUser');
-                showError("This iPhone app is for Donegal Natural admin accounts right now. Store and salesman access is coming next.", {
+                showError("This account cannot sign in to the iPhone app.", {
                     email: profile.email || username,
                     step: 'app_role_blocked',
                     summary: 'This account is not open in the iPhone app yet.'

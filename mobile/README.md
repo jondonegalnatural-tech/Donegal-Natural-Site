@@ -1,8 +1,8 @@
 # Donegal Natural for iPhone
 
-This is the native iPhone app for Donegal Natural. The first release is for admin accounts. Store and salesman access can be opened later without rebuilding the website from scratch.
+This is the native iPhone app for Donegal Natural. Admin, salesman, and store accounts can sign in. From the admin portal, Salesman View and Customer View open the same portals those accounts use.
 
-The app loads the live wholesale login and admin portal, so portal updates show up without a new App Store build.
+The app loads the live wholesale login and portals, so portal updates show up without a new App Store build.
 
 ## Who can sign in
 
@@ -11,9 +11,7 @@ Edit both of these lists together:
 - `mobile/src/constants/app.ts` → `APP_ALLOWED_ROLES`
 - `js/native-app.js` → `ALLOWED_ROLES`
 
-Current value: `admin` only.
-
-For the customer rollout, add `salesman` and `customer`.
+Current value: `admin`, `salesman`, and `customer`.
 
 ## Run locally
 

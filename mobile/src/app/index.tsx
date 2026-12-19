@@ -32,7 +32,7 @@ export default function PortalScreen() {
     return (
       <StatusScreen
         title="Can't reach Donegal Natural"
-        body="Check the internet connection, then try again. The admin portal needs a network connection."
+        body="Check the internet connection, then try again. The portal needs a network connection."
         primaryLabel="Try again"
         onPrimary={() => {
           setOffline(false);

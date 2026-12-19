@@ -111,7 +111,7 @@ export function decideNavigation(rawUrl: string): NavigationDecision {
     return { action: 'allow' };
   }
 
-  // Marketing pages stay on the website until the customer rollout.
+  // Marketing pages stay on the website. The app opens the portals.
   if (path === '/' || path === '/index.html' || path === '/shop' || path === '/shop.html') {
     return { action: 'external', url: `${SITE_ORIGIN}${path === '/index.html' ? '/' : path}` };
   }
