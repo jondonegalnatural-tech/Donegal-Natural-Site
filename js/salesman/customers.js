@@ -843,6 +843,7 @@ async function openCustomerPricingEditor(customer) {
     window._customerPricingTarget = customer;
     window._customerPricingDraft = {};
     window._customerPricingBase = {};
+    window._customerPricingBulkCats = null;
     window._customerPriceExpanded = window._customerPriceExpanded || {};
 
     const label = document.getElementById('cp-customer-label');
@@ -879,6 +880,7 @@ function hideCustomerPricingModal() {
     window._customerPricingTarget = null;
     window._customerPricingDraft = {};
     window._customerPricingBase = {};
+    window._customerPricingBulkCats = null;
 }
 
 async function loadSalesmanBasePrices(customer) {
@@ -933,12 +935,14 @@ async function renderCustomerPricingEditor() {
 
     if (typeof PRODUCT_CATALOG === 'undefined') {
         container.innerHTML = `<p class="text-red-600">PRODUCT_CATALOG not found.</p>`;
+        renderCustomerPricingBulkCategories([]);
         return;
     }
 
     const customer = window._customerPricingTarget;
     if (!customer) {
         container.innerHTML = `<p class="text-sm text-[#6B4423]">No customer selected.</p>`;
+        renderCustomerPricingBulkCategories([]);
         return;
     }
 
@@ -1023,18 +1027,26 @@ async function renderCustomerPricingEditor() {
         const items = grouped[cat];
         const isOpen = !!window._customerPriceExpanded[cat];
         const safeCat = cat.replace(/'/g, "\\'");
+        const attrCat = String(cat).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
+        const bulkChecked = customerPricingBulkCategorySelected(cat) ? ' checked' : '';
         html += `
             <div class="mb-3 border-2 border-[#6B4423] rounded-2xl overflow-hidden">
+                <div class="flex items-center bg-[#1E4D2B] text-[#d4b78f]">
+                <label class="pl-3 py-3" onclick="event.stopPropagation()">
+                    <input type="checkbox" class="cp-bulk-cat accent-[#d4b78f]" data-cat="${attrCat}"${bulkChecked}
+                           onchange="toggleCustomerPricingBulkCategory(this)">
+                </label>
                 <button type="button"
                         onclick="toggleCustomerPriceCategory('${safeCat}')"
-                        class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-[#1E4D2B] text-[#d4b78f] text-left hover:bg-[#254a2f]">
+                        class="flex-1 flex items-center justify-between gap-3 px-3 py-3 text-left hover:bg-[#254a2f]">
                     <span class="font-bold text-sm">
                         <i class="fas fa-chevron-${isOpen ? 'down' : 'right'} text-xs mr-2"></i>
                         ${cat}
                     </span>
                     <span class="text-xs opacity-90">${items.length} product${items.length !== 1 ? 's' : ''}</span>
                 </button>
+                </div>
                 <div class="cp-cat-body ${isOpen ? '' : 'hidden'} space-y-2 p-3 bg-[#f8f4eb]">
         `;
 
@@ -1074,6 +1086,7 @@ async function renderCustomerPricingEditor() {
                                    value="${startVal}"
                                    class="cp-price-input w-20 border-0 px-2 py-1.5 text-sm font-semibold focus:outline-none focus:ring-0"
                                    data-name="${safeName}"
+                                   data-cat="${attrCat}"
                                    data-base="${base === null || base === undefined ? '' : base}"
                                    oninput="onCustomerPriceInput(this)">
                         </div>
@@ -1097,6 +1110,7 @@ async function renderCustomerPricingEditor() {
     });
 
     updateCustomerPricingSummary();
+    renderCustomerPricingBulkCategories(categoryOrder);
 }
 
 function toggleCustomerPriceCategory(cat) {
@@ -1116,6 +1130,70 @@ function expandAllCustomerPriceCategories(open) {
     renderCustomerPricingEditor();
 }
 
+function customerPricingBulkCategories() {
+    const cats = [];
+    document.querySelectorAll('#customer-pricing-list .cp-price-input').forEach(function (el) {
+        const cat = el.getAttribute('data-cat') || 'Other';
+        if (cats.indexOf(cat) === -1) cats.push(cat);
+    });
+    return cats;
+}
+
+function customerPricingBulkCategorySelected(cat) {
+    const selected = window._customerPricingBulkCats;
+    if (!selected) return true;
+    return selected.indexOf(cat) !== -1;
+}
+
+function selectedCustomerPricingBulkCategories() {
+    const cats = customerPricingBulkCategories();
+    if (!window._customerPricingBulkCats) return cats.slice();
+    return cats.filter(function (cat) {
+        return window._customerPricingBulkCats.indexOf(cat) !== -1;
+    });
+}
+
+function renderCustomerPricingBulkCategories(categoryOrder) {
+    const box = document.getElementById('cp-bulk-cats');
+    if (!box) return;
+    const cats = (categoryOrder && categoryOrder.length) ? categoryOrder : customerPricingBulkCategories();
+    if (!cats.length) {
+        box.innerHTML = '';
+        return;
+    }
+    const selectedCount = cats.filter(function (cat) { return customerPricingBulkCategorySelected(cat); }).length;
+    const allOn = selectedCount === cats.length;
+    box.innerHTML = '<div class="flex flex-wrap items-center gap-2 mt-1">' +
+        '<button type="button" onclick="setCustomerPricingBulkCategories(' + (allOn ? 'false' : 'true') + ')"' +
+        ' class="px-2 py-1 text-xs font-semibold border-2 border-[#6B4423] rounded-lg hover:bg-white">' +
+        (allOn ? 'Clear categories' : 'Select all categories') + '</button>' +
+        cats.map(function (cat) {
+            const checked = customerPricingBulkCategorySelected(cat) ? ' checked' : '';
+            const safe = String(cat).replace(/"/g, '&quot;');
+            return '<label class="inline-flex items-center gap-1 text-xs font-semibold text-[#1E4D2B] bg-white border border-[#d4b78f] rounded-lg px-2 py-1">' +
+                '<input type="checkbox" class="cp-bulk-cat accent-[#1E4D2B]" data-cat="' + safe + '"' +
+                checked + ' onchange="toggleCustomerPricingBulkCategory(this)">' +
+                escapeHtml(cat) + '</label>';
+        }).join('') +
+        '</div>';
+}
+
+function toggleCustomerPricingBulkCategory(input) {
+    if (!input) return;
+    const cat = input.getAttribute('data-cat') || '';
+    const cats = customerPricingBulkCategories();
+    let selected = window._customerPricingBulkCats ? window._customerPricingBulkCats.slice() : cats.slice();
+    if (input.checked && selected.indexOf(cat) === -1) selected.push(cat);
+    if (!input.checked) selected = selected.filter(function (item) { return item !== cat; });
+    window._customerPricingBulkCats = selected;
+    renderCustomerPricingEditor();
+}
+
+function setCustomerPricingBulkCategories(selectAll) {
+    window._customerPricingBulkCats = selectAll ? customerPricingBulkCategories() : [];
+    renderCustomerPricingEditor();
+}
+
 function applyCustomerPricingBulkPercent() {
     const box = document.getElementById('cp-bulk-pct');
     const pct = parseFloat(box && box.value);
@@ -1127,13 +1205,26 @@ function applyCustomerPricingBulkPercent() {
         alert('Enter a percent other than 0.');
         return;
     }
-    const inputs = document.querySelectorAll('#customer-pricing-list .cp-price-input');
+    const selected = selectedCustomerPricingBulkCategories();
+    if (!selected.length) {
+        alert('Check at least one category on this sheet.');
+        return;
+    }
+    const inputs = Array.prototype.filter.call(
+        document.querySelectorAll('#customer-pricing-list .cp-price-input'),
+        function (el) {
+            return selected.indexOf(el.getAttribute('data-cat') || 'Other') !== -1;
+        }
+    );
     if (!inputs.length) {
         alert('Price sheet is still loading.');
         return;
     }
     const label = (pct > 0 ? '+' : '') + pct + '%';
-    if (!confirm('Apply ' + label + ' to every price on this customer sheet?\n\nThis only changes the numbers on screen. Click Assign Pricing to Customer to write them.\nApplying twice compounds.')) {
+    const scope = selected.length === customerPricingBulkCategories().length
+        ? 'every category on this customer sheet'
+        : selected.join(', ');
+    if (!confirm('Apply ' + label + ' to ' + scope + '?\n\nThis only changes the numbers on screen. Click Assign Pricing to Customer to write them.\nApplying twice compounds.')) {
         return;
     }
     if (!window._customerPricingDraft) window._customerPricingDraft = {};
@@ -1395,6 +1486,8 @@ window.renderCustomerPricingEditor = renderCustomerPricingEditor;
 window.toggleCustomerPriceCategory = toggleCustomerPriceCategory;
 window.expandAllCustomerPriceCategories = expandAllCustomerPriceCategories;
 window.applyCustomerPricingBulkPercent = applyCustomerPricingBulkPercent;
+window.toggleCustomerPricingBulkCategory = toggleCustomerPricingBulkCategory;
+window.setCustomerPricingBulkCategories = setCustomerPricingBulkCategories;
 window.onCustomerPriceInput = onCustomerPriceInput;
 window.flagCustomerPrice = flagCustomerPrice;
 window.updateCustomerPricingSummary = updateCustomerPricingSummary;
