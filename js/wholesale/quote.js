@@ -1,4 +1,4 @@
-// Wholesale portal — quote cart, payment method, and quote edits.
+// Wholesale portal — quote cart and quote edits.
 function showPackagedItemModal(name, price, cs, category, image = null, healthBenefits = null) {
     if (window._customerIsInactive) {
         alert('This account is currently inactive and cannot add items to a quote.');
@@ -682,177 +682,6 @@ function hideQuoteConfirmModal() {
     }
 }
 
-function digitsOnly(value, max) {
-    return String(value || '').replace(/\D/g, '').slice(0, max || 4);
-}
-
-function shouldSkipPaymentPrompt(customer) {
-    if (!customer) return false;
-    const id = String(customer.id || '').toLowerCase();
-    const email = String(customer.email || '').toLowerCase().trim();
-    const company = String(customer.company || '').toLowerCase().trim();
-    const exemptIds = {
-        'e87aac4d-6a28-4831-9efb-f98ab4f45f0e': true,
-        'c6a37470-05c1-4c67-b291-832e103955ae': true,
-        '5328f89e-73b3-468f-91a2-9efd0a6437ca': true
-    };
-    const exemptEmails = {
-        'frantz64@comcast.net': true,
-        'mrfeedman@gmail.com': true,
-        'wagginwheelspet@outlook.com': true
-    };
-    if (exemptIds[id] || exemptEmails[email]) return true;
-    if (email === 'jackerman@donegalnatural.com') return true;
-    if (typeof isBrianAssignedCustomer === 'function' && isBrianAssignedCustomer(customer)) return true;
-    if (company.indexOf('admin test store') !== -1) return true;
-    if (company === 'woof n tails llc') return true;
-    if (company === 'waggin wheels pet supply') return true;
-    if (company === 'the feed store, inc.') return true;
-    return false;
-}
-
-function hasPaymentMethodOnFile(customer) {
-    if (!customer) return false;
-    const method = String(customer.payment_method || '').toLowerCase();
-    const status = String(customer.payment_method_status || '').toLowerCase();
-    if (method !== 'card' && method !== 'ach') return false;
-    return status === 'on_file' || status === 'approved';
-}
-
-function paymentMethodLabel(customer) {
-    if (!hasPaymentMethodOnFile(customer)) return 'None on file';
-    let details = {};
-    try { details = JSON.parse(customer.payment_method_details || '{}') || {}; } catch (e) { details = {}; }
-    if (String(customer.payment_method).toLowerCase() === 'card') {
-        return (details.brand || 'Card') + ' •••• ' + (details.last4 || 'on file');
-    }
-    return (details.bank_name || 'ACH') + ' •••• ' + (details.account_last4 || 'on file');
-}
-
-function setPaymentMethodType(type) {
-    window._paymentMethodType = type === 'ach' ? 'ach' : 'card';
-    const cardBtn = document.getElementById('pay-type-card');
-    const achBtn = document.getElementById('pay-type-ach');
-    const cardFields = document.getElementById('pay-card-fields');
-    const achFields = document.getElementById('pay-ach-fields');
-    if (cardBtn) cardBtn.className = 'px-4 py-2 border-2 rounded-xl font-semibold ' +
-        (window._paymentMethodType === 'card' ? 'border-[#1E4D2B] bg-[#1E4D2B] text-[#d4b78f]' : 'border-[#6B4423]');
-    if (achBtn) achBtn.className = 'px-4 py-2 border-2 rounded-xl font-semibold ' +
-        (window._paymentMethodType === 'ach' ? 'border-[#1E4D2B] bg-[#1E4D2B] text-[#d4b78f]' : 'border-[#6B4423]');
-    if (cardFields) cardFields.classList.toggle('hidden', window._paymentMethodType !== 'card');
-    if (achFields) achFields.classList.toggle('hidden', window._paymentMethodType !== 'ach');
-}
-
-function openPaymentMethodModal() {
-    const err = document.getElementById('pay-method-error');
-    if (err) { err.textContent = ''; err.classList.add('hidden'); }
-    const customer = window._currentCustomer || {};
-    let details = {};
-    try { details = JSON.parse(customer.payment_method_details || '{}') || {}; } catch (e) { details = {}; }
-    const savedType = String(customer.payment_method || '').toLowerCase() === 'ach' ? 'ach' : 'card';
-    setPaymentMethodType(savedType);
-    const setVal = function (id, value) {
-        const el = document.getElementById(id);
-        if (el) el.value = value || '';
-    };
-    setVal('pay-card-brand', details.brand);
-    setVal('pay-card-name', details.name);
-    setVal('pay-card-last4', details.last4);
-    setVal('pay-card-exp-month', details.exp_month);
-    setVal('pay-card-exp-year', details.exp_year);
-    setVal('pay-ach-name', details.name);
-    setVal('pay-ach-bank', details.bank_name);
-    setVal('pay-ach-type', details.account_type || 'checking');
-    setVal('pay-ach-routing-last4', details.routing_last4);
-    setVal('pay-ach-account-last4', details.account_last4);
-    document.getElementById('payment-method-modal')?.classList.remove('hidden');
-}
-
-function hidePaymentMethodModal() {
-    document.getElementById('payment-method-modal')?.classList.add('hidden');
-}
-
-async function savePaymentMethodOnFile() {
-    const customer = window._currentCustomer;
-    const err = document.getElementById('pay-method-error');
-    const showErr = function (msg) {
-        if (!err) { alert(msg); return; }
-        err.textContent = msg;
-        err.classList.remove('hidden');
-    };
-    if (!customer || !customer.id) {
-        showErr('No store is selected.');
-        return;
-    }
-    const type = window._paymentMethodType === 'ach' ? 'ach' : 'card';
-    let details = { type: type, saved_at: new Date().toISOString() };
-    if (type === 'card') {
-        const name = (document.getElementById('pay-card-name')?.value || '').trim();
-        const brand = (document.getElementById('pay-card-brand')?.value || '').trim();
-        const last4 = digitsOnly(document.getElementById('pay-card-last4')?.value, 4);
-        const mm = digitsOnly(document.getElementById('pay-card-exp-month')?.value, 2);
-        const yy = digitsOnly(document.getElementById('pay-card-exp-year')?.value, 2);
-        const monthNum = parseInt(mm, 10);
-        if (!name || !brand || last4.length !== 4 || !monthNum || monthNum < 1 || monthNum > 12 || yy.length !== 2) {
-            showErr('Enter name, brand, last 4, and a valid expiration.');
-            return;
-        }
-        details.name = name;
-        details.brand = brand;
-        details.last4 = last4;
-        details.exp_month = mm.padStart(2, '0');
-        details.exp_year = yy;
-    } else {
-        const name = (document.getElementById('pay-ach-name')?.value || '').trim();
-        const bank = (document.getElementById('pay-ach-bank')?.value || '').trim();
-        const acctType = (document.getElementById('pay-ach-type')?.value || 'checking').trim();
-        const routingLast4 = digitsOnly(document.getElementById('pay-ach-routing-last4')?.value, 4);
-        const accountLast4 = digitsOnly(document.getElementById('pay-ach-account-last4')?.value, 4);
-        if (!name || !bank || routingLast4.length !== 4 || accountLast4.length !== 4) {
-            showErr('Enter name, bank, routing last 4, and account last 4.');
-            return;
-        }
-        details.name = name;
-        details.bank_name = bank;
-        details.account_type = acctType === 'savings' ? 'savings' : 'checking';
-        details.routing_last4 = routingLast4;
-        details.account_last4 = accountLast4;
-    }
-    try {
-        const { data, error } = await supabaseClient
-            .from('customers')
-            .update({
-                payment_method: type,
-                payment_method_status: 'on_file',
-                payment_method_details: JSON.stringify(details)
-            })
-            .eq('id', customer.id)
-            .select()
-            .maybeSingle();
-        if (error) throw error;
-        if (data) {
-            window._currentCustomer = Object.assign({}, customer, data);
-            const list = window._customerAccounts || [];
-            window._customerAccounts = list.map(function (row) {
-                return String(row.id) === String(customer.id) ? Object.assign({}, row, data) : row;
-            });
-        } else {
-            customer.payment_method = type;
-            customer.payment_method_status = 'on_file';
-            customer.payment_method_details = JSON.stringify(details);
-        }
-        hidePaymentMethodModal();
-        if (typeof showAccountInfo === 'function') showAccountInfo();
-        if (window._resumeQuoteAfterPayment) {
-            window._resumeQuoteAfterPayment = false;
-            openQuoteConfirmModal();
-        }
-    } catch (e) {
-        console.error(e);
-        showErr(e.message || 'Could not save payment method.');
-    }
-}
-
 function openQuoteConfirmModal() {
     if (window._customerIsInactive) {
         alert('This account is currently inactive and cannot submit new quotes.');
@@ -866,14 +695,6 @@ function openQuoteConfirmModal() {
         alertWholesaleMinimum();
         return;
     }
-    const payCustomer = window._currentCustomer || null;
-    const requirePayment = !!(payCustomer && payCustomer.require_payment_method);
-    if (requirePayment && !shouldSkipPaymentPrompt(payCustomer) && !hasPaymentMethodOnFile(payCustomer)) {
-        window._resumeQuoteAfterPayment = true;
-        openPaymentMethodModal();
-        return;
-    }
-
     // Remove any existing dynamic confirm
     document.getElementById('quote-confirm-modal-dynamic')?.remove();
 
@@ -1388,14 +1209,6 @@ window.showQuoteSidebar = showQuoteSidebar;
 window.hideQuoteSidebar = hideQuoteSidebar;
 window.notifyMarshallProforma = notifyMarshallProforma;
 window.hideQuoteConfirmModal = hideQuoteConfirmModal;
-window.digitsOnly = digitsOnly;
-window.shouldSkipPaymentPrompt = shouldSkipPaymentPrompt;
-window.hasPaymentMethodOnFile = hasPaymentMethodOnFile;
-window.paymentMethodLabel = paymentMethodLabel;
-window.setPaymentMethodType = setPaymentMethodType;
-window.openPaymentMethodModal = openPaymentMethodModal;
-window.hidePaymentMethodModal = hidePaymentMethodModal;
-window.savePaymentMethodOnFile = savePaymentMethodOnFile;
 window.openQuoteConfirmModal = openQuoteConfirmModal;
 window.confirmAndSubmitQuote = confirmAndSubmitQuote;
 window.submitQuote = submitQuote;

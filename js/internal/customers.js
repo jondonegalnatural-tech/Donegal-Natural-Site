@@ -8,7 +8,7 @@ async function loadCustomers() {
     try {
         const { data, error } = await supabaseClient
             .from('customers')
-            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, payment_method, payment_method_status, payment_method_details, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
+            .select('id, name, company, email, phone, shipping_address, billing_address, notes, status, source, submitted_by, submitted_by_email, salesman_email, territory, monthly_amount, created_at, password_changed, onboarding_complete, pricing_approved_at, pricing_approved_by, pricing_reminder_12h_at, pricing_reminder_24h_at, assigned_at, last_login_at, salesman_commission_percent, special_pricing, special_price_items')
             .order('created_at', { ascending: false });
 
         if (error) {
@@ -33,9 +33,6 @@ async function loadCustomers() {
                 monthlyAmount: c.monthly_amount || '',
                 balance: 0,
                 created_at: c.created_at,
-                payment_method: c.payment_method || null,
-                payment_method_status: c.payment_method_status || null,
-                payment_method_details: c.payment_method_details || null,
                 password_changed: !!c.password_changed,
                 onboarding_complete: !!c.onboarding_complete,
                 pricingApprovedAt: c.pricing_approved_at || null,
@@ -262,9 +259,6 @@ function renderCustomers() {
 
     filteredCustomers.forEach(customer => {
         const balanceClass = customer.balance > 0 ? 'text-red-600' : 'text-green-600';
-        const isAchApproved =
-            String(customer.payment_method || '').toLowerCase() === 'ach' &&
-            String(customer.payment_method_status || '').toLowerCase() === 'approved';
         const safeId = String(customer.id || '').replace(/'/g, "\\'");
         const safeName = (customer.name || '').replace(/'/g, "\\'");
 
@@ -299,8 +293,7 @@ function renderCustomers() {
                                 ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-orange-100 text-orange-800">Needs Password</span>`
                                 : ''}
               
-                            ${isAchApproved ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-blue-100 text-blue-800">ACH Approved</span>` : ''}
-                                                        ${!customer.pricingApprovedAt ? `
+                            ${!customer.pricingApprovedAt ? `
                                 <button type="button"
                                         onclick="event.stopPropagation(); openSetCustomerPricing('${safeId}')"
                                         class="px-3 py-1 text-xs font-semibold rounded-full bg-[#1E4D2B] text-[#d4b78f] hover:bg-[#254a2f]">
@@ -331,9 +324,6 @@ function renderCustomers() {
                             ? new Date(customer.lastLoginAt).toLocaleString()
                             : 'Never'
                     }</p>
-                    <p class="text-xs mt-1 ${formatCustomerPaymentLabel(customer) ? 'text-[#1E4D2B]' : 'text-orange-700'}">
-                        Payment: ${escapeHtml(formatCustomerPaymentLabel(customer) || 'None on file')}
-                    </p>
                 </div>
             </div>
         `;
@@ -957,51 +947,6 @@ async function saveNewCustomer(event) {
     }
 }
 
-function parseCustomerPaymentDetails(raw) {
-    if (!raw) return {};
-    if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
-    try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
-}
-
-function formatCustomerPaymentLabel(customer) {
-    const method = String((customer && customer.payment_method) || '').toLowerCase();
-    const status = String((customer && customer.payment_method_status) || '').toLowerCase();
-    const onFile = (method === 'card' || method === 'ach') && (status === 'on_file' || status === 'approved');
-    if (!onFile) return '';
-    const details = parseCustomerPaymentDetails(customer.payment_method_details);
-    if (method === 'card') {
-        return (details.brand || 'Card') + ' •••• ' + (details.last4 || 'on file');
-    }
-    return (details.bank_name || 'ACH') + ' •••• ' + (details.account_last4 || 'on file');
-}
-
-function customerPaymentDetailsHtml(customer) {
-    const method = String((customer && customer.payment_method) || '').toLowerCase();
-    const status = String((customer && customer.payment_method_status) || '').toLowerCase();
-    const details = parseCustomerPaymentDetails(customer && customer.payment_method_details);
-    const onFile = (method === 'card' || method === 'ach') && (status === 'on_file' || status === 'approved');
-    if (!onFile) {
-        return '<p class="text-sm text-[#6B4423]">No card or ACH on file.</p>';
-    }
-    if (method === 'card') {
-        const exp = [details.exp_month, details.exp_year].filter(Boolean).join('/');
-        return (
-            '<p class="text-sm font-semibold text-[#1E4D2B]">' + escapeHtml((details.brand || 'Card') + ' •••• ' + (details.last4 || '')) + '</p>' +
-            (details.name ? '<p class="text-sm text-[#6B4423]">Name on card: ' + escapeHtml(details.name) + '</p>' : '') +
-            (exp ? '<p class="text-sm text-[#6B4423]">Exp: ' + escapeHtml(exp) + '</p>' : '') +
-            '<p class="text-xs text-[#6B4423] mt-1">Status: ' + escapeHtml(status) + '. Last 4 only.</p>'
-        );
-    }
-    return (
-        '<p class="text-sm font-semibold text-[#1E4D2B]">' + escapeHtml((details.bank_name || 'ACH') + ' •••• ' + (details.account_last4 || '')) + '</p>' +
-        (details.name ? '<p class="text-sm text-[#6B4423]">Name on account: ' + escapeHtml(details.name) + '</p>' : '') +
-        (details.account_type ? '<p class="text-sm text-[#6B4423]">Type: ' + escapeHtml(details.account_type) + '</p>' : '') +
-        (details.routing_last4 ? '<p class="text-sm text-[#6B4423]">Routing last 4: ' + escapeHtml(details.routing_last4) + '</p>' : '') +
-        '<p class="text-xs text-[#6B4423] mt-1">Status: ' + escapeHtml(status) + '. Last 4 only.</p>'
-    );
-}
-
-
 async function showCustomerDetail(customerName) {
     const customer = allCustomers.find(c => c.name === customerName);
     if (!customer) return;
@@ -1024,7 +969,7 @@ async function showCustomerDetail(customerName) {
     document.getElementById('modal-customer-email').textContent = customer.email || 'N/A';
     document.getElementById('modal-customer-territory').textContent = customer.territory || 'N/A';
     document.getElementById('modal-customer-balance').textContent = '$' + (customer.balance || 0).toLocaleString();
-    // Password + Payment status (always visible in detail, even when completed)
+    // Password status stays visible in detail, even when completed
 let onboardingSection = document.getElementById('modal-customer-onboarding');
 if (!onboardingSection) {
     onboardingSection = document.createElement('div');
@@ -1038,27 +983,9 @@ if (!onboardingSection) {
 const pwBadge = customer.password_changed
     ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-green-100 text-green-800">✓ Password set</span>`
     : `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-orange-100 text-orange-800">Needs Password</span>`;
-const method = String(customer.payment_method || '').toLowerCase();
-const payStatus = String(customer.payment_method_status || '').toLowerCase();
-const hasPay = (method === 'card' || method === 'ach') && (payStatus === 'on_file' || payStatus === 'approved');
-let payLabel = 'Payment Pending';
-if (hasPay) {
-    let details = {};
-    details = parseCustomerPaymentDetails(customer.payment_method_details);
-    payLabel = method === 'card'
-        ? ((details.brand || 'Card') + ' •••• ' + (details.last4 || ''))
-        : ((details.bank_name || 'ACH') + ' •••• ' + (details.account_last4 || ''));
-}
-const payBadge = hasPay
-    ? `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-blue-100 text-blue-800">✓ ${escapeHtml(payLabel)}</span>`
-    : `<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-orange-100 text-orange-800">Payment Pending</span>`;
 onboardingSection.innerHTML = `
     <p class="text-xs text-[#6B4423] mb-1.5">Onboarding Status</p>
-    <div class="flex flex-wrap gap-2">${pwBadge}${payBadge}</div>
-    <div class="mt-3">
-        <p class="text-sm font-semibold brand-green mb-1">Payment on file</p>
-        ${customerPaymentDetailsHtml(customer)}
-    </div>
+    <div class="flex flex-wrap gap-2">${pwBadge}</div>
 `;
     // Assigned salesman (read-only)
     const salesmanEl = document.getElementById('modal-customer-salesman');
@@ -2792,9 +2719,6 @@ window.findExactStoreMatch = findExactStoreMatch;
 window.matchCustomerForInquiryApproval = matchCustomerForInquiryApproval;
 window.assertSalesmanEmailAvailable = assertSalesmanEmailAvailable;
 window.saveNewCustomer = saveNewCustomer;
-window.parseCustomerPaymentDetails = parseCustomerPaymentDetails;
-window.formatCustomerPaymentLabel = formatCustomerPaymentLabel;
-window.customerPaymentDetailsHtml = customerPaymentDetailsHtml;
 window.showCustomerDetail = showCustomerDetail;
 window.hideEditCustomerModal = hideEditCustomerModal;
 window.openSetCustomerPricing = openSetCustomerPricing;
