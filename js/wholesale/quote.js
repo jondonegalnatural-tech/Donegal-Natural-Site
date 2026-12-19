@@ -505,7 +505,7 @@ function updateQuoteSidebar() {
     // Free shipping status for this customer + current quote subtotal
     const locText = getCustomerLocationText();
     if (locText && pricedTotal > 0) {
-        const fs = evaluateFreeShipping(pricedTotal, locText);
+        const fs = evaluateFreeShipping(pricedTotal, locText, window._currentCustomer || null);
         if (fs.free) {
             summaryHTML += `
                 <div class="mb-3 px-3 py-2 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-semibold">
@@ -519,20 +519,22 @@ function updateQuoteSidebar() {
                 </div>
             `;
         } else {
-            const toFree = Number(fs.remainingToFree != null ? fs.remainingToFree : fs.remaining) || 0;
+            const toNext = Number(fs.remaining) || 0;
+            const nextLabel = fs.halfAt != null ? 'half freight' : 'free shipping';
             summaryHTML += `
                 <div class="mb-3 px-3 py-2 rounded-xl bg-[#f8f4eb] border border-[#d4b78f] text-[#6B4423] text-xs">
-                    $${toFree.toFixed(2)} more to reach free shipping.
+                    $${toNext.toFixed(2)} more to reach ${nextLabel}.
                 </div>
             `;
         }
     }
 
-    const minRemaining = Math.max(0, WHOLESALE_MIN_ORDER - pricedTotal);
+    const orderMinimum = orderMinimumFor(locText, window._currentCustomer || null);
+    const minRemaining = Math.max(0, orderMinimum - pricedTotal);
     if (minRemaining > 0) {
         summaryHTML += `
             <div class="mb-3 px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-orange-800 text-xs font-semibold">
-                $${minRemaining.toFixed(2)} more to reach the $200.00 minimum order.
+                $${minRemaining.toFixed(2)} more to reach the $${orderMinimum.toFixed(2)} minimum order.
             </div>
         `;
     }
@@ -543,7 +545,7 @@ function updateQuoteSidebar() {
         </p>
         <button onclick="${minRemaining > 0 ? 'alertWholesaleMinimum()' : 'openQuoteConfirmModal()'}"
                 class="w-full font-bold py-3 rounded-2xl border-2 border-[#6B4423] ${minRemaining > 0 ? 'bg-[#d4b78f] text-[#6B4423]' : 'bg-[#1E4D2B] hover:bg-[#254a2f] text-[#d4b78f]'}">
-            ${minRemaining > 0 ? '$200.00 minimum required' : 'Submit Quote Request'}
+            ${minRemaining > 0 ? ('$' + orderMinimum.toFixed(2) + ' minimum required') : 'Submit Quote Request'}
         </button>
         <button onclick="clearQuote()" 
                 class="w-full mt-2 text-sm text-[#6B4423] hover:text-red-600">
@@ -591,7 +593,7 @@ function expandQuoteModal() {
         <div class="mt-6 flex justify-end gap-3">
             <button onclick="this.closest('.fixed').remove()" 
                     class="px-6 py-2 border-2 border-[#6B4423] rounded-2xl">Close</button>
-            <button onclick="this.closest('.fixed').remove(); openQuoteConfirmModal();" 
+            <button onclick="this.closest('.fixed').remove(); if (!wholesaleQuoteMeetsMinimum()) { alertWholesaleMinimum(); } else { openQuoteConfirmModal(); }" 
                     class="px-6 py-2 bg-[#1E4D2B] text-[#d4b78f] rounded-2xl">Submit Quote</button>
         </div>
     `;

@@ -155,6 +155,7 @@ var quoteItems = JSON.parse(localStorage.getItem('wholesaleQuote')) || [];
 
 var WHOLESALE_MIN_ORDER = 200;
 window.WHOLESALE_MIN_ORDER = WHOLESALE_MIN_ORDER;
+// Live minimums come from js/core/shipping-rules.js. This fallback stays only for older cached pages.
 
 
 

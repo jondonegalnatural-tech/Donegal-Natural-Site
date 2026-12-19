@@ -1016,6 +1016,16 @@ async function saveEditedOrderItems() {
 
     const orderId = approveOrderOrder.id;
     const itemsPayload = buildApproveItemsPayload();
+    const editCustomer = getShipInvoiceCustomer(approveOrderOrder) || {
+        name: approveOrderOrder.customer_name || approveOrderOrder.customer || '',
+        company: approveOrderOrder.customer_company || ''
+    };
+    const editTotal = sumOrderItems(itemsPayload);
+    const editLocation = getShipInvoiceLocationText(approveOrderOrder);
+    if (!orderMeetsMinimum(editTotal, editLocation, editCustomer)) {
+        alert(minimumOrderMessage(editTotal, editLocation, editCustomer));
+        return;
+    }
 
     let commissionPercent = null;
     try {
@@ -1136,88 +1146,26 @@ async function confirmApproveOrder() {
 // ================== END APPROVE ORDER MODAL ==================
 
 // ================== SHIP INVOICE MODAL ==================
-const WEST_OF_MISSISSIPPI_STATES = [
-    'WA', 'OR', 'CA', 'NV', 'ID', 'MT', 'WY', 'UT', 'AZ', 'NM', 'CO',
-    'ND', 'SD', 'NE', 'KS', 'OK', 'TX', 'MN', 'IA', 'MO', 'AR', 'LA',
-    'AK', 'HI',
-    'WASHINGTON', 'OREGON', 'CALIFORNIA', 'NEVADA', 'IDAHO', 'MONTANA',
-    'WYOMING', 'UTAH', 'ARIZONA', 'NEW MEXICO', 'COLORADO',
-    'NORTH DAKOTA', 'SOUTH DAKOTA', 'NEBRASKA', 'KANSAS', 'OKLAHOMA', 'TEXAS',
-    'MINNESOTA', 'IOWA', 'MISSOURI', 'ARKANSAS', 'LOUISIANA',
-    'ALASKA', 'HAWAII'
-];
+// Shipping cutoffs live in js/core/shipping-rules.js.
 
-const MID_ATLANTIC_650_STATES = [
-    'MD', 'NY', 'NJ', 'OH', 'WV',
-    'MARYLAND', 'NEW YORK', 'NEW JERSEY', 'OHIO', 'WEST VIRGINIA'
-];
-
-function isMidAtlantic650Location(text) {
-    const t = (text || '').toUpperCase();
-    return MID_ATLANTIC_650_STATES.some(state => {
-        if (state.length === 2) {
-            return (
-                t.includes(', ' + state) ||
-                t.includes(' ' + state + ' ') ||
-                t.endsWith(' ' + state) ||
-                t.includes(' ' + state + ',')
-            );
-        }
-        return t.includes(state);
-    });
-}
-
-function evaluateFreeShipping(subtotal, locationText) {
-    const amount = Number(subtotal) || 0;
-    const loc = locationText || '';
-    let halfAt = 250;
-    let freeAt = 1500;
-    let zoneLabel = 'east of the Mississippi';
-
-    if (isPennsylvaniaLocation(loc)) {
-        halfAt = null;
-        freeAt = 200;
-        zoneLabel = 'Pennsylvania';
-    } else if (isFloridaLocation(loc)) {
-        halfAt = 250;
-        freeAt = 400;
-        zoneLabel = 'Florida';
-    } else if (isWestOfMississippiLocation(loc)) {
-        halfAt = 250;
-        freeAt = 2000;
-        zoneLabel = 'west of the Mississippi';
+function getShipInvoiceCustomer(order) {
+    if (!order) return null;
+    try {
+        const customerName = (order.customer || order.customer_name || '').trim().toLowerCase();
+        const customerEmail = (order.customerEmail || order.customer_email || '').trim().toLowerCase();
+        const customerCompany = (order.customerCompany || order.customer_company || '').trim().toLowerCase();
+        return (allCustomers || []).find(function (c) {
+            const cEmail = (c.email || '').trim().toLowerCase();
+            const cName = (c.name || '').trim().toLowerCase();
+            const cCompany = (c.company || '').trim().toLowerCase();
+            if (customerEmail && cEmail && customerEmail === cEmail) return true;
+            if (customerCompany && cCompany && customerCompany === cCompany) return true;
+            if (customerName && cName && customerName === cName) return true;
+            return false;
+        }) || null;
+    } catch (e) {
+        return null;
     }
-
-    const free = amount >= freeAt;
-    const half = !free && halfAt != null && amount >= halfAt;
-    if (free) {
-        return {
-            free: true,
-            half: false,
-            threshold: freeAt,
-            remaining: 0,
-            reason: 'Free shipping: $' + freeAt.toLocaleString() + '+ in ' + zoneLabel
-        };
-    }
-    if (half) {
-        return {
-            free: false,
-            half: true,
-            threshold: freeAt,
-            remaining: Math.max(0, freeAt - amount),
-            reason: 'Half freight unlocked in ' + zoneLabel
-        };
-    }
-    const next = halfAt != null ? halfAt : freeAt;
-    return {
-        free: false,
-        half: false,
-        threshold: next,
-        remaining: Math.max(0, next - amount),
-        reason: halfAt != null
-            ? ('Half freight at $' + halfAt.toFixed(2) + ' in ' + zoneLabel)
-            : ('Free shipping at $' + freeAt.toFixed(2) + ' in ' + zoneLabel)
-    };
 }
 
 function getShipInvoiceLocationText(order) {
@@ -1250,42 +1198,6 @@ function getShipInvoiceLocationText(order) {
     return parts.filter(Boolean).join(' ').toUpperCase();
 }
 
-function isPennsylvaniaLocation(text) {
-    const t = (text || '').toUpperCase();
-    return (
-        t.includes('PENNSYLVANIA') ||
-        t.includes(', PA') ||
-        t.includes(' PA ') ||
-        t.endsWith(' PA') ||
-        t.includes(' PA,')
-    );
-}
-
-function isFloridaLocation(text) {
-    const t = (text || '').toUpperCase();
-    return (
-        t.includes('FLORIDA') ||
-        t.includes(', FL') ||
-        t.includes(' FL ') ||
-        t.endsWith(' FL') ||
-        t.includes(' FL,')
-    );
-}
-
-function isWestOfMississippiLocation(text) {
-    const t = (text || '').toUpperCase();
-    return WEST_OF_MISSISSIPPI_STATES.some(state => {
-        if (state.length === 2) {
-            return (
-                t.includes(', ' + state) ||
-                t.includes(' ' + state + ' ') ||
-                t.endsWith(' ' + state)
-            );
-        }
-        return t.includes(state);
-    });
-}
-
 function getShipInvoiceSubtotal() {
     let subtotal = 0;
     (shipInvoiceItems || []).forEach(item => {
@@ -1313,7 +1225,7 @@ function applyAutoShippingRules() {
 
     const subtotal = getShipInvoiceSubtotal();
     const locationText = getShipInvoiceLocationText(shipInvoiceOrder);
-    const result = evaluateFreeShipping(subtotal, locationText);
+    const result = evaluateFreeShipping(subtotal, locationText, getShipInvoiceCustomer(shipInvoiceOrder));
 
     const noteEl = document.getElementById('ship-inv-shipping-note');
 
@@ -2540,6 +2452,23 @@ async function saveNewOrder(event) {
         return;
     }
 
+    const matchedCustomer = isWalkIn ? { company: walkInCompany, name: walkInName } : (
+        (typeof allCustomers !== 'undefined' && Array.isArray(allCustomers))
+            ? (allCustomers.find(function (c) { return (c.name || '').trim() === customer; }) || { name: customer })
+            : { name: customer }
+    );
+    const locationText = isWalkIn
+        ? walkInAddress
+        : [matchedCustomer.shipping_address, matchedCustomer.shippingAddress, matchedCustomer.billing_address, matchedCustomer.billingAddress, matchedCustomer.territory].filter(Boolean).join(' ');
+    const merchandiseTotal = items.reduce(function (sum, item) {
+        if (item.isMarketPrice && (item.unitPrice == null || item.unitPrice === '')) return sum;
+        return sum + (Number(item.unitPrice) || 0) * (parseInt(item.quantity, 10) || 0);
+    }, 0);
+    if (!orderMeetsMinimum(merchandiseTotal, locationText, matchedCustomer)) {
+        alert(minimumOrderMessage(merchandiseTotal, locationText, matchedCustomer));
+        return;
+    }
+
     const user = JSON.parse(localStorage.getItem('currentUser') || '{}');
 
     const invoiceNumber = generateInvoiceNumber();
@@ -2985,12 +2914,8 @@ window.sendUpdatedOrderProforma = sendUpdatedOrderProforma;
 window.buildApproveItemsPayload = buildApproveItemsPayload;
 window.saveEditedOrderItems = saveEditedOrderItems;
 window.confirmApproveOrder = confirmApproveOrder;
-window.isMidAtlantic650Location = isMidAtlantic650Location;
-window.evaluateFreeShipping = evaluateFreeShipping;
+window.getShipInvoiceCustomer = getShipInvoiceCustomer;
 window.getShipInvoiceLocationText = getShipInvoiceLocationText;
-window.isPennsylvaniaLocation = isPennsylvaniaLocation;
-window.isFloridaLocation = isFloridaLocation;
-window.isWestOfMississippiLocation = isWestOfMississippiLocation;
 window.getShipInvoiceSubtotal = getShipInvoiceSubtotal;
 window.applyAutoShippingRules = applyAutoShippingRules;
 window.openShipInvoiceModal = openShipInvoiceModal;

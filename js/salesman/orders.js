@@ -879,6 +879,34 @@ async function saveSalesmanEditedOrder() {
             isMarketPrice: !!item.isMarketPrice
         };
     });
+    const customerPool = []
+        .concat(window._salesmanCustomers || [])
+        .concat((typeof myCustomers !== 'undefined' && Array.isArray(myCustomers)) ? myCustomers : []);
+    const matchedEditCustomer = customerPool.find(function (c) {
+        if (smEditOrder.customer_id && String(c.id) === String(smEditOrder.customer_id)) return true;
+        const email = String(smEditOrder.customer_email || '').toLowerCase().trim();
+        return !!(email && String(c.email || '').toLowerCase().trim() === email);
+    }) || null;
+    const editCustomer = matchedEditCustomer || {
+        id: smEditOrder.customer_id || null,
+        name: smEditOrder.customer_name || '',
+        company: smEditOrder.customer_company || '',
+        email: smEditOrder.customer_email || ''
+    };
+    const editLocation = [
+        matchedEditCustomer && (matchedEditCustomer.shipping_address || matchedEditCustomer.shippingAddress),
+        matchedEditCustomer && (matchedEditCustomer.billing_address || matchedEditCustomer.billingAddress),
+        matchedEditCustomer && matchedEditCustomer.territory,
+        smEditOrder.shipping_address,
+        smEditOrder.notes,
+        smEditOrder.customer_company,
+        smEditOrder.customer_name
+    ].filter(Boolean).join(' ');
+    const editTotal = salesmanEditSum(itemsPayload);
+    if (typeof orderMeetsMinimum === 'function' && !orderMeetsMinimum(editTotal, editLocation, editCustomer)) {
+        alert(minimumOrderMessage(editTotal, editLocation, editCustomer));
+        return;
+    }
     const before = smEditOrder.items || [];
     const prevMap = {};
     before.forEach(function (item) {

@@ -3,6 +3,10 @@ let currentPlaceOrderCustomer = null;
 
 let placeOrderItems = [];
 
+let placeOrderTargetOrder = null;
+
+let placeOrderOpenOrders = [];
+
 function openWalkInPlaceOrder() {
     if (window._assortmentOnlySeat === true) {
         alert('This account can only view the assortment. Orders cannot be placed.');
@@ -21,6 +25,10 @@ function openWalkInPlaceOrder() {
     if (shipWrap) shipWrap.classList.add('hidden');
     const walk = document.getElementById('place-order-walkin-fields');
     if (walk) walk.classList.remove('hidden');
+    placeOrderTargetOrder = null;
+    placeOrderOpenOrders = [];
+    const targetWrap = document.getElementById('place-order-target-wrap');
+    if (targetWrap) targetWrap.classList.add('hidden');
     ['po-walkin-name','po-walkin-company','po-walkin-email','po-walkin-phone','po-walkin-street','po-walkin-city','po-walkin-state','po-walkin-zip','po-walkin-commission'].forEach(function (id) {
         const el = document.getElementById(id);
         if (el) el.value = '';
@@ -112,6 +120,8 @@ async function placeOrderForCustomer(customerName) {
     if (walk) walk.classList.add('hidden');
     const shipWrap = document.getElementById('place-order-shipping-wrap');
     if (shipWrap) shipWrap.classList.remove('hidden');
+    const targetWrapOpen = document.getElementById('place-order-target-wrap');
+    if (targetWrapOpen) targetWrapOpen.classList.remove('hidden');
     // Prefer full customer object when available so shipping/email work
     let customerObj = null;
     if (typeof customerName === 'object' && customerName) {
@@ -183,6 +193,7 @@ async function placeOrderForCustomer(customerName) {
     }
 
     renderPlaceOrderItems();
+    await loadPlaceOrderTargets(customerObj || currentPlaceOrderCustomer);
 
     const modal = document.getElementById("place-order-modal");
     if (modal) modal.classList.remove("hidden");
@@ -201,6 +212,8 @@ function hidePlaceOrderModal(opts) {
     }
     currentPlaceOrderCustomer = null;
     placeOrderItems = [];
+    placeOrderTargetOrder = null;
+    placeOrderOpenOrders = [];
 }
 
 async function loadPlaceOrderPhotos() {
@@ -864,6 +877,7 @@ function renderPlaceOrderItems(skipFocus) {
         container.innerHTML = `<p class="text-sm text-[#6B4423]">No products added yet.</p>`;
         const totalElEmpty = document.getElementById("place-order-total");
         if (totalElEmpty) totalElEmpty.textContent = '$0.00';
+        if (typeof updatePlaceOrderRuleNote === 'function') updatePlaceOrderRuleNote(0);
         if (typeof persistPlaceOrderDraft === 'function') persistPlaceOrderDraft();
         return;
     }
@@ -962,6 +976,7 @@ function renderPlaceOrderItems(skipFocus) {
     });
     const totalEl = document.getElementById("place-order-total");
     if (totalEl) totalEl.textContent = '$' + total.toFixed(2);
+    if (typeof updatePlaceOrderRuleNote === 'function') updatePlaceOrderRuleNote(total);
 
     if (!skipFocus) {
         const qtyInputs = container.querySelectorAll('input.place-order-qty');
@@ -1048,6 +1063,11 @@ async function notifyMarshallProforma(order) {
                 submittedAt: order.submittedAt || order.submitted_at || new Date().toISOString(),
                 source: order.source || 'wholesale',
                 commissionRate: order.commissionRate || order.salesman_commission_percent || null,
+                isAddOn: !!order.isAddOn,
+                addOnItems: order.addOnItems || null,
+                addOnNote: order.addOnNote || '',
+                shippingDeclaration: order.shippingDeclaration || '',
+                combinedTotal: order.combinedTotal,
                 customerPhone: order.customerPhone || order.customer_phone || '',
                 billingAddress: order.billingAddress || order.billing_address || '',
                 shippingAddress: order.shippingAddress || order.shipping_address || '',
@@ -1081,6 +1101,172 @@ function isJonathanActing() {
     return false;
 }
 
+function placeOrderCustomerRecord() {
+    return (currentPlaceOrderCustomer && typeof currentPlaceOrderCustomer === 'object')
+        ? currentPlaceOrderCustomer
+        : null;
+}
+
+function placeOrderLocationText() {
+    const customer = placeOrderCustomerRecord();
+    if (customer && customer.walkIn) {
+        return [
+            document.getElementById('po-walkin-street')?.value,
+            document.getElementById('po-walkin-city')?.value,
+            document.getElementById('po-walkin-state')?.value,
+            document.getElementById('po-walkin-zip')?.value
+        ].filter(Boolean).join(' ');
+    }
+    if (!customer) return '';
+    return [
+        customer.shipping_address,
+        customer.shippingAddress,
+        customer.billing_address,
+        customer.billingAddress,
+        customer.territory
+    ].filter(Boolean).join(' ');
+}
+
+function placeOrderItemsTotal(items) {
+    let total = 0;
+    (items || []).forEach(function (item) {
+        if (item.isMarketPrice && (item.unitPrice == null || item.unitPrice === '')) return;
+        const unit = parseFloat(item.unitPrice) || 0;
+        const qty = parseInt(item.quantity, 10) || 0;
+        total += unit * qty;
+    });
+    return total;
+}
+
+function orderCanReceiveAddOn(order) {
+    const status = String((order && order.status) || 'submitted').toLowerCase();
+    return status === 'submitted' || status === 'pending' || status === '' ||
+        status === 'received' || status === 'processing' || status === 'approved';
+}
+
+function orderBelongsToPlaceCustomer(order, customer) {
+    if (!order || !customer || customer.walkIn) return false;
+    if (customer.id && order.customer_id && String(order.customer_id) === String(customer.id)) return true;
+    const email = String(customer.email || '').toLowerCase().trim();
+    const orderEmail = String(order.customer_email || '').toLowerCase().trim();
+    if (!email || !orderEmail || email !== orderEmail) return false;
+    const company = String(customer.company || '').toLowerCase().trim();
+    const orderCompany = String(order.customer_company || '').toLowerCase().trim();
+    return !company || !orderCompany || company === orderCompany;
+}
+
+function placeOrderInvoiceLabel(order) {
+    if (!order) return '';
+    if (typeof displayInvoiceNumber === 'function') return displayInvoiceNumber(order);
+    return order.invoice_number || order.id || '';
+}
+
+async function loadPlaceOrderTargets(customer) {
+    placeOrderTargetOrder = null;
+    placeOrderOpenOrders = [];
+    const select = document.getElementById('place-order-target');
+    if (!select) return;
+    select.innerHTML = '<option value="">A new order</option>';
+    if (!customer || customer.walkIn || typeof supabaseClient === 'undefined') {
+        updatePlaceOrderRuleNote(placeOrderItemsTotal(placeOrderItems));
+        return;
+    }
+    try {
+        let query = supabaseClient
+            .from('orders')
+            .select('id, invoice_number, customer_id, customer_email, customer_company, customer_name, salesman_email, status, items, notes, shipping_cost, submitted_at')
+            .order('submitted_at', { ascending: false })
+            .limit(80);
+        if (customer.id) query = query.eq('customer_id', customer.id);
+        else if (customer.email) query = query.eq('customer_email', String(customer.email).toLowerCase().trim());
+        const { data, error } = await query;
+        if (error) throw error;
+        placeOrderOpenOrders = (data || []).filter(function (order) {
+            return orderCanReceiveAddOn(order) && orderBelongsToPlaceCustomer(order, customer);
+        });
+        placeOrderOpenOrders.forEach(function (order) {
+            const option = document.createElement('option');
+            option.value = String(order.id);
+            const total = placeOrderItemsTotal(order.items || []);
+            option.textContent = 'Order #' + placeOrderInvoiceLabel(order) + ' · $' + total.toFixed(2);
+            select.appendChild(option);
+        });
+    } catch (err) {
+        console.warn('loadPlaceOrderTargets:', err);
+    }
+    updatePlaceOrderRuleNote(placeOrderItemsTotal(placeOrderItems));
+}
+
+function onPlaceOrderTargetChange() {
+    const select = document.getElementById('place-order-target');
+    const id = select ? String(select.value || '') : '';
+    placeOrderTargetOrder = placeOrderOpenOrders.find(function (order) {
+        return String(order.id) === id;
+    }) || null;
+    const note = document.getElementById('place-order-target-note');
+    if (note) {
+        note.textContent = placeOrderTargetOrder
+            ? ('These items will be added to order #' + placeOrderInvoiceLabel(placeOrderTargetOrder) + '. Marshall gets a separate pro forma for the added items only.')
+            : 'Choose an open order when the customer forgot an item. The add-on keeps that order number.';
+    }
+    updatePlaceOrderRuleNote(placeOrderItemsTotal(placeOrderItems));
+}
+
+function placeOrderCombinedTotal(addOnTotal) {
+    const added = Number(addOnTotal) || 0;
+    if (!placeOrderTargetOrder) return added;
+    return placeOrderItemsTotal(placeOrderTargetOrder.items || []) + added;
+}
+
+function updatePlaceOrderRuleNote(addOnTotal) {
+    const note = document.getElementById('place-order-rule-note');
+    if (!note || typeof orderMinimumFor !== 'function') return;
+    const customer = placeOrderCustomerRecord();
+    const location = placeOrderLocationText();
+    const combined = placeOrderCombinedTotal(addOnTotal);
+    const minimum = orderMinimumFor(location, customer);
+    const shipping = evaluateFreeShipping(combined, location, customer);
+    const bits = [];
+    if (placeOrderTargetOrder) {
+        bits.push('Combined with order #' + placeOrderInvoiceLabel(placeOrderTargetOrder) + ': $' + combined.toFixed(2) + '.');
+    }
+    if (minimum > 0 && combined < minimum) {
+        bits.push('$' + (minimum - combined).toFixed(2) + ' more to reach the $' + minimum.toFixed(2) + ' minimum.');
+    } else if (minimum > 0) {
+        bits.push('Minimum $' + minimum.toFixed(2) + ' met.');
+    }
+    bits.push(shipping.declaration + (shipping.free || shipping.half ? '' : (' — ' + shipping.reason)));
+    note.textContent = bits.join(' ');
+}
+
+function placeOrderMeetsRules(addOnTotal) {
+    const customer = placeOrderCustomerRecord();
+    const location = placeOrderLocationText();
+    const combined = placeOrderCombinedTotal(addOnTotal);
+    if (typeof orderMeetsMinimum === 'function' && !orderMeetsMinimum(combined, location, customer)) {
+        alert(minimumOrderMessage(combined, location, customer));
+        return false;
+    }
+    return true;
+}
+
+function mergeAddOnItems(existing, added) {
+    const next = (existing || []).map(function (item) {
+        return Object.assign({}, item);
+    });
+    (added || []).forEach(function (item) {
+        const name = String(item.product || item.name || '').trim().toLowerCase();
+        const unit = Number(item.unitPrice);
+        const hit = next.find(function (row) {
+            return String(row.product || row.name || '').trim().toLowerCase() === name &&
+                Number(row.unitPrice) === unit;
+        });
+        if (hit) hit.quantity = (parseInt(hit.quantity, 10) || 0) + (parseInt(item.quantity, 10) || 0);
+        else next.push(item);
+    });
+    return next;
+}
+
 async function openPlaceOrderConfirmModal() {
     const wrap = document.getElementById('po-skip-marshall-wrap');
     if (wrap) wrap.classList.toggle('hidden', !isJonathanActing());
@@ -1090,6 +1276,7 @@ async function openPlaceOrderConfirmModal() {
         alert('Please add at least one product to the order.');
         return;
     }
+    if (!placeOrderMeetsRules(placeOrderItemsTotal(placeOrderItems))) return;
 
     const nameFromField =
         (document.getElementById('place-order-customer-name')?.textContent || '').trim() ||
@@ -1196,6 +1383,7 @@ async function openPlaceOrderConfirmModal() {
             <div style="padding:16px 20px;">
                 <p style="font-size:11px;font-weight:700;color:#6B4423;text-transform:uppercase;margin:0 0 4px;">Customer</p>
                 <p style="margin:0 0 12px;color:#1E4D2B;font-weight:600;">${escapeHtml(confirmName)}</p>
+                ${placeOrderTargetOrder ? ('<p style="margin:0 0 12px;padding:10px 12px;background:#fff4d6;border:2px solid #b45309;border-radius:12px;color:#7c2d12;font-weight:800;">ADD TO ORDER #' + escapeHtml(placeOrderInvoiceLabel(placeOrderTargetOrder)) + '</p>') : ''}
                 <p style="font-size:11px;font-weight:700;color:#6B4423;text-transform:uppercase;margin:0 0 4px;">Shipping Address</p>
                 <p style="margin:0 0 16px;color:#1E4D2B;white-space:pre-line;">${escapeHtml(shipText)}</p>
                 <p style="font-size:11px;font-weight:700;color:#6B4423;text-transform:uppercase;margin:0 0 8px;">Items</p>
@@ -1299,6 +1487,32 @@ async function submitPlaceOrder() {
             return;
         }
 
+        const addedItems = placeOrderItems.map(item => ({
+            product: item.name,
+            displayName: item.displayName || salesmanDisplayName(item.name),
+            category: ((typeof brianPackCategories === 'function' && brianPackCategories(item.name || item.product)) || [])[0] || 'Other',
+            quantity: item.quantity || 1,
+            caseSize: item.caseSize || "",
+            unitPrice: item.unitPrice != null ? item.unitPrice : null,
+            displayPrice: item.displayPrice || "",
+            isMarketPrice: !!item.isMarketPrice,
+            itemNumber: item.itemNumber || '',
+            skuCode: item.skuCode || '',
+            needsUpcLabel: !!item.needsUpcLabel,
+            needsCigarTag: !!item.needsCigarTag
+        }));
+        if (!placeOrderMeetsRules(placeOrderItemsTotal(addedItems))) return;
+
+        if (placeOrderTargetOrder) {
+            await submitPlaceOrderAddOn({
+                notes: notes,
+                paymentOnFile: paymentOnFile,
+                customerObj: customerObj,
+                addedItems: addedItems
+            });
+            return;
+        }
+
         const invoiceNumber = generateInvoiceNumber();
 
         const payload = {
@@ -1310,20 +1524,7 @@ async function submitPlaceOrder() {
             salesman_name: (typeof getOperatingSalesmanName === 'function' ? getOperatingSalesmanName() : null) || user.fullName || user.name || "Salesman",
             status: "submitted",
             source: "salesman",
-            items: placeOrderItems.map(item => ({
-                product: item.name,
-                displayName: item.displayName || salesmanDisplayName(item.name),
-                category: ((typeof brianPackCategories === 'function' && brianPackCategories(item.name || item.product)) || [])[0] || 'Other',
-                quantity: item.quantity || 1,
-                caseSize: item.caseSize || "",
-                unitPrice: item.unitPrice != null ? item.unitPrice : null,
-                displayPrice: item.displayPrice || "",
-                isMarketPrice: !!item.isMarketPrice,
-                itemNumber: item.itemNumber || '',
-                skuCode: item.skuCode || '',
-                needsUpcLabel: !!item.needsUpcLabel,
-                needsCigarTag: !!item.needsCigarTag
-            })),
+            items: addedItems,
             notes: (notes || "Submitted via Salesman Portal") +
                 (isWalkIn && walkInPhone ? ("\nPhone: " + walkInPhone) : "") +
                 (isWalkIn && walkInAddress ? ("\nAddress: " + walkInAddress) : ""),
@@ -1424,6 +1625,89 @@ window.removePlaceOrderItem = removePlaceOrderItem;
 window.notifyMarshallProforma = notifyMarshallProforma;
 window.hidePlaceOrderConfirmModal = hidePlaceOrderConfirmModal;
 window.isJonathanActing = isJonathanActing;
+async function submitPlaceOrderAddOn(details) {
+    const target = placeOrderTargetOrder;
+    if (!target || !target.id) {
+        alert('Choose the order these items belong to.');
+        return;
+    }
+    const { data: fresh, error: loadError } = await supabaseClient
+        .from('orders')
+        .select('id, invoice_number, customer_id, customer_email, customer_company, customer_name, salesman_email, salesman_name, status, items, notes, shipping_cost, credit, submitted_at, source, salesman_commission_percent')
+        .eq('id', target.id)
+        .maybeSingle();
+    if (loadError) throw loadError;
+    if (!fresh || !orderCanReceiveAddOn(fresh)) {
+        alert('That order can no longer take added items.');
+        return;
+    }
+    const addedItems = details.addedItems || [];
+    const combinedItems = mergeAddOnItems(fresh.items || [], addedItems);
+    const combinedTotal = placeOrderItemsTotal(combinedItems);
+    const customer = details.customerObj || placeOrderCustomerRecord();
+    const location = placeOrderLocationText();
+    if (!orderMeetsMinimum(combinedTotal, location, customer)) {
+        alert(minimumOrderMessage(combinedTotal, location, customer));
+        return;
+    }
+    const shipping = evaluateFreeShipping(combinedTotal, location, customer);
+    const invoiceLabel = placeOrderInvoiceLabel(fresh);
+    const addOnNote = [
+        'ADD THIS ITEM TO ORDER #' + invoiceLabel,
+        'Do not pack or ship this as a separate order.',
+        'Shipping already achieved: ' + shipping.declaration,
+        'Combined order total: $' + combinedTotal.toFixed(2),
+        details.notes ? ('Salesman note: ' + details.notes) : ''
+    ].filter(Boolean).join('\n');
+    const existingNotes = String(fresh.notes || '').trim();
+    const notesToSave = existingNotes ? (existingNotes + '\n\n' + addOnNote) : addOnNote;
+    const { data: updated, error: updateError } = await supabaseClient
+        .from('orders')
+        .update({ items: combinedItems, notes: notesToSave })
+        .eq('id', fresh.id)
+        .select('id, invoice_number');
+    if (updateError) throw updateError;
+    if (!updated || !updated.length) throw new Error('Could not add the items to that order.');
+
+    await notifyMarshallProforma({
+        skipMarshall: !!(isJonathanActing() && document.getElementById('po-skip-marshall')?.checked),
+        orderId: invoiceLabel || fresh.id,
+        paymentOnFile: !!details.paymentOnFile,
+        customerName: fresh.customer_name,
+        companyName: fresh.customer_company,
+        customerEmail: fresh.customer_email,
+        salesmanName: fresh.salesman_name,
+        customerPhone: (customer && customer.phone) || '',
+        billingAddress: (typeof formattedCustomerAddress === 'function' && customer)
+            ? await formattedCustomerAddress(customer, 'billing')
+            : ((customer && (customer.billing_address || customer.billingAddress)) || ''),
+        shippingAddress: (typeof formattedCustomerAddress === 'function' && customer)
+            ? await formattedCustomerAddress(customer, 'shipping')
+            : ((customer && (customer.shipping_address || customer.shippingAddress)) || ''),
+        items: addedItems,
+        notes: addOnNote,
+        shippingCost: fresh.shipping_cost || 0,
+        credit: fresh.credit || 0,
+        submittedAt: new Date().toISOString(),
+        source: fresh.source || 'salesman',
+        commissionRate: fresh.salesman_commission_percent || null,
+        isAddOn: true,
+        addOnItems: addedItems,
+        addOnNote: addOnNote,
+        shippingDeclaration: shipping.declaration,
+        combinedTotal: combinedTotal
+    });
+
+    clearPlaceOrderDraft(currentPlaceOrderCustomer);
+    hidePlaceOrderModal({ discard: true });
+    alert('Added to order #' + invoiceLabel + '. Marshall was sent a pro forma for the added items.');
+    if (typeof renderMyOrders === 'function') renderMyOrders();
+}
+
+window.submitPlaceOrderAddOn = submitPlaceOrderAddOn;
+window.loadPlaceOrderTargets = loadPlaceOrderTargets;
+window.onPlaceOrderTargetChange = onPlaceOrderTargetChange;
+window.updatePlaceOrderRuleNote = updatePlaceOrderRuleNote;
 window.openPlaceOrderConfirmModal = openPlaceOrderConfirmModal;
 window.confirmAndSubmitPlaceOrder = confirmAndSubmitPlaceOrder;
 window.submitPlaceOrder = submitPlaceOrder;
