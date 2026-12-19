@@ -361,6 +361,36 @@
             object-position: center;
             background: transparent;
         }
+        /* Opened product photos share one viewing stage. The photo is fitted
+           inside it, so tall shots such as bully canes stay fully visible. */
+        #product-image-lightbox {
+            background: rgba(0, 0, 0, 0.7);
+        }
+        #product-image-lightbox .product-image-lightbox-stage {
+            width: 100%;
+            height: min(70vh, 36rem);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f4eb;
+            border-radius: 0.75rem;
+            overflow: hidden;
+        }
+        #product-image-lightbox .product-image-lightbox-photo {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            object-position: center;
+            border-radius: 0.75rem;
+        }
+        @media (max-width: 639px) {
+            #product-image-lightbox .product-image-lightbox-stage {
+                height: min(62vh, 28rem);
+            }
+        }
         .card-options {
             display: flex;
             flex-wrap: wrap;
