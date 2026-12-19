@@ -26,23 +26,22 @@ Then open the project in Expo Go on an iPhone, or make a development build.
 
 ## TestFlight
 
-The Expo project is `@jondonegalnatural-tech/donegal-natural`. The iOS bundle ID `com.donegalnatural.app` is registered on Apple team `SSJ95M6KZ9`.
+The Expo project is `@jondonegalnatural-tech/donegal-natural`. The App Store Connect app is Donegal Natural, Apple ID `6849595088`, bundle ID `com.donegalnatural.app`.
 
-Apple does not allow the App Store Connect app record to be created with an API key. Before the finished build can be uploaded:
+Build 1.0.0 (2) is processed and ready for internal testing. To install it:
 
-1. Open [App Store Connect](https://appstoreconnect.apple.com/apps).
-2. Choose the plus button, then New App.
-3. Set the platform to iOS, the name to Donegal Natural, the primary language to English (U.S.), and the bundle ID to `com.donegalnatural.app`.
-4. Use a unique SKU such as `donegal-natural-ios`.
-5. Leave user access on Full Access so the App Store Connect API key can see the new app.
+1. Open [TestFlight for Donegal Natural](https://appstoreconnect.apple.com/apps/6849595088/testflight/ios).
+2. Open the internal group **Team (Expo)** and add the App Store Connect user who should test.
+3. On the iPhone, install TestFlight, open the invitation, and install Donegal Natural.
 
-After that record exists, upload the production build:
+Later uploads need the App Store Connect API key in the environment, then:
 
 ```bash
 cd mobile
+export EXPO_ASC_API_KEY_PATH=/path/to/AuthKey.p8
+export EXPO_ASC_KEY_ID=YOUR_KEY_ID
+export EXPO_ASC_ISSUER_ID=YOUR_ISSUER_ID
 npx eas-cli@latest submit -p ios --profile production --id BUILD_ID
 ```
-
-Then add internal testers in TestFlight after Apple finishes processing the build.
 
 The privacy policy URL for the listing is https://www.donegalnaturaldogtreats.com/privacy.
