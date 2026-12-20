@@ -1233,16 +1233,10 @@ async function submitPasswordChange() {
     const p2 = document.getElementById('confirm-password')?.value || '';
     const errEl = document.getElementById('password-change-error');
 
-    if (p1.length < 8) {
+    const passwordError = newPasswordError(p1, p2);
+    if (passwordError) {
         if (errEl) {
-            errEl.textContent = 'Password must be at least 8 characters.';
-            errEl.classList.remove('hidden');
-        }
-        return;
-    }
-    if (p1 !== p2) {
-        if (errEl) {
-            errEl.textContent = 'Passwords do not match.';
+            errEl.textContent = passwordError;
             errEl.classList.remove('hidden');
         }
         return;
@@ -1255,29 +1249,11 @@ async function submitPasswordChange() {
         const { error: authError } = await supabaseClient.auth.updateUser({ password: p1 });
         if (authError) throw authError;
 
-        // Best-effort: try to clear profiles.must_change_password
-        // RLS is currently blocking this — do not throw
-        if (user.id) {
-            const { error: profileError } = await supabaseClient
-                .from('profiles')
-                .update({ must_change_password: false })
-                .eq('id', user.id);
-            if (profileError) {
-                console.warn('profiles.must_change_password update blocked:', profileError.message);
-            }
-        }
-
-        // Durable flag on customers table (this is what stops the modal on next login)
-        // Password is account-level; mark password_changed on every store that shares this email
-        if (email) {
-            const { error: custError } = await supabaseClient
-                .from('customers')
-                .update({ password_changed: true })
-                .ilike('email', email);
-            if (custError) {
-                console.warn('customers.password_changed update failed:', custError.message);
-            }
-        }
+        await markPasswordChanged({
+            id: user.id,
+            email: email,
+            role: user.role || 'customer'
+        });
 
         // Clear local flag
         user.mustChangePassword = false;

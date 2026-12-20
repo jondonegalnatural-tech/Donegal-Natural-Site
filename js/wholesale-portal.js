@@ -76,7 +76,7 @@ async function reportPortalBounce(session, summary) {
             role: profile.role,
             company: profile.company || '',
             email: profile.email,
-            mustChangePassword: !!profile.must_change_password,
+            mustChangePassword: await resolveMustChangePassword(profile),
             loginTime: prev.loginTime || new Date().toISOString(),
             supabase: true
         }));

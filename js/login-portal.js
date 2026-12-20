@@ -155,25 +155,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            // Decide whether password change is still required
-            let mustChange = !!profile.must_change_password;
-
-            // Safety net: if customer already set permanent password,
-            // do not force the modal again (profiles update is blocked by RLS)
-            if (mustChange && profile.role === 'customer') {
-                try {
-                    const { data: cust } = await supabaseClient
-                        .from('customers')
-                        .select('password_changed')
-                        .ilike('email', profile.email)
-                        .maybeSingle();
-                    if (cust && cust.password_changed === true) {
-                        mustChange = false;
-                    }
-                } catch (e) {
-                    console.warn('password_changed check failed:', e);
-                }
-            }
+            // The profile flag can stay set after a successful change.
+            // The store and salesman flags cover every login that shares an email.
+            const mustChange = await resolveMustChangePassword(profile);
 
             // Save session in the shape the rest of the app expects
             localStorage.setItem('currentUser', JSON.stringify({
@@ -417,12 +401,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const pw = (newPassword?.value || '').trim();
             const pw2 = (confirmPassword?.value || '').trim();
 
-            if (!pw || pw.length < 8) {
-                showSetPasswordMessage('Password must be at least 8 characters.', true);
-                return;
-            }
-            if (pw !== pw2) {
-                showSetPasswordMessage('Passwords do not match.', true);
+            const passwordError = newPasswordError(pw, pw2);
+            if (passwordError) {
+                showSetPasswordMessage(passwordError, true);
                 return;
             }
 
@@ -443,16 +424,19 @@ document.addEventListener('DOMContentLoaded', function() {
                     window.history.replaceState(null, '', window.location.pathname + window.location.search);
                 }
 
-                // Mark password as permanently changed so the force modal does not reappear
                 try {
                     const { data: { user } } = await supabaseClient.auth.getUser();
                     const email = (user?.email || '').toLowerCase().trim();
-                    if (email) {
-                        await supabaseClient
-                            .from('customers')
-                            .update({ password_changed: true })
-                            .ilike('email', email);
+                    let profile = null;
+                    if (user && user.id) {
+                        const { data } = await supabaseClient
+                            .from('profiles')
+                            .select('id, email, role')
+                            .eq('id', user.id)
+                            .maybeSingle();
+                        profile = data || null;
                     }
+                    await markPasswordChanged(profile || { id: user && user.id, email: email });
                 } catch (e) {
                     console.warn('password_changed update on recovery failed:', e);
                 }
