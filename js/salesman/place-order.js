@@ -37,6 +37,10 @@ function openWalkInPlaceOrder() {
     if (totalEl) totalEl.textContent = '$0.00';
     const list = document.getElementById('place-order-items-list');
     if (list) list.innerHTML = '';
+    const skipWrap = document.getElementById('po-skip-marshall-wrap');
+    if (skipWrap) skipWrap.classList.toggle('hidden', !isJonathanActing());
+    const skipCb = document.getElementById('po-skip-marshall');
+    if (skipCb) skipCb.checked = false;
     const modal = document.getElementById('place-order-modal');
     if (modal) {
         modal.classList.remove('hidden');
@@ -194,6 +198,11 @@ async function placeOrderForCustomer(customerName) {
 
     renderPlaceOrderItems();
     await loadPlaceOrderTargets(customerObj || currentPlaceOrderCustomer);
+
+    const skipWrap = document.getElementById('po-skip-marshall-wrap');
+    if (skipWrap) skipWrap.classList.toggle('hidden', !isJonathanActing());
+    const skipCb = document.getElementById('po-skip-marshall');
+    if (skipCb) skipCb.checked = false;
 
     const modal = document.getElementById("place-order-modal");
     if (modal) modal.classList.remove("hidden");
@@ -1050,7 +1059,7 @@ async function notifyMarshallProforma(order) {
             method: 'POST',
             headers: await getEdgeFunctionHeaders(),
             body: JSON.stringify({
-                skipMarshall: !!(order && order.skipMarshall),
+                skipMarshall: !!(order && order.skipMarshall && isJonathanActing()),
                 orderId: order.orderId || order.id,
                 customerName: order.customerName || order.customer_name || '',
                 companyName: order.companyName || order.customer_company || '',
@@ -1093,11 +1102,19 @@ function hidePlaceOrderConfirmModal() {
 }
 
 function isJonathanActing() {
+    const jonathanEmails = {
+        'jackerman@donegalnatural.com': true,
+        'jon.donegalnatural@gmail.com': true
+    };
+    function emailOf(obj) {
+        return String((obj && (obj.email || obj.username)) || '').toLowerCase().trim();
+    }
     try {
-        const u = JSON.parse(localStorage.getItem('currentUser') || '{}');
-        if (String(u.email || '').toLowerCase() === 'jackerman@donegalnatural.com') return true;
+        const user = JSON.parse(localStorage.getItem('currentUser') || 'null') || {};
+        if (jonathanEmails[emailOf(user)]) return true;
+        const original = JSON.parse(localStorage.getItem('originalAdminUser') || 'null') || window.originalAdminUser || {};
+        if (jonathanEmails[emailOf(original)]) return true;
     } catch (e) {}
-    if (window.originalAdminUser && String(originalAdminUser.email || '').toLowerCase() === 'jackerman@donegalnatural.com') return true;
     return false;
 }
 

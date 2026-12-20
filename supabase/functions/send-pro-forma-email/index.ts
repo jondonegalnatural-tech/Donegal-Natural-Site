@@ -496,7 +496,10 @@ serve(async (req) => {
     const isAdminTestStore =
       String(order.customer_email || "").toLowerCase() === "jackerman@donegalnatural.com" ||
       String(order.customer_company || "").toLowerCase().includes("admin test store");
-    const skipMarshall = !!(body && (body.skipMarshall === true || body.skip_marshall === true));
+    const callerIsJonathan =
+      callerEmail === "jackerman@donegalnatural.com" ||
+      callerEmail === "jon.donegalnatural@gmail.com";
+    const skipMarshall = callerIsJonathan && !!(body && (body.skipMarshall === true || body.skip_marshall === true));
     const recipients = (isAdminTestStore || skipMarshall)
       ? "jackerman@donegalnatural.com"
       : "marshallg@comcast.net, jackerman@donegalnatural.com";
