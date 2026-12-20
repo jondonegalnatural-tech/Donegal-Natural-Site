@@ -172,7 +172,7 @@ async function loadMyQuotes() {
                         const loc = quoteCust
                             ? [quoteCust.shipping_address, quoteCust.billing_address, quoteCust.territory].filter(Boolean).join(' ').toUpperCase()
                             : getCustomerLocationText();
-                        const fs = evaluateFreeShipping(total, loc || '');
+                        const fs = evaluateFreeShipping(total, loc || '', quoteCust || window._currentCustomer || null);
                         if (fs.free) {
                             return `
                             <div class="mb-3 px-3 py-2 rounded-xl bg-green-50 border border-green-200 text-green-800 text-xs font-semibold">

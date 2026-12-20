@@ -1,70 +1,4 @@
-// Wholesale portal — shipping rules and saved addresses.
-const WEST_OF_MISSISSIPPI_STATES = [
-    'WA', 'OR', 'CA', 'NV', 'ID', 'MT', 'WY', 'UT', 'AZ', 'NM', 'CO',
-    'ND', 'SD', 'NE', 'KS', 'OK', 'TX', 'MN', 'IA', 'MO', 'AR', 'LA',
-    'AK', 'HI',
-    'WASHINGTON', 'OREGON', 'CALIFORNIA', 'NEVADA', 'IDAHO', 'MONTANA',
-    'WYOMING', 'UTAH', 'ARIZONA', 'NEW MEXICO', 'COLORADO',
-    'NORTH DAKOTA', 'SOUTH DAKOTA', 'NEBRASKA', 'KANSAS', 'OKLAHOMA', 'TEXAS',
-    'MINNESOTA', 'IOWA', 'MISSOURI', 'ARKANSAS', 'LOUISIANA',
-    'ALASKA', 'HAWAII'
-];
-
-const MID_ATLANTIC_650_STATES = [
-    'MD', 'NY', 'NJ', 'OH', 'WV',
-    'MARYLAND', 'NEW YORK', 'NEW JERSEY', 'OHIO', 'WEST VIRGINIA'
-];
-
-function isPennsylvaniaLocation(text) {
-    const t = (text || '').toUpperCase();
-    return (
-        t.includes('PENNSYLVANIA') ||
-        t.includes(', PA') ||
-        t.includes(' PA ') ||
-        t.endsWith(' PA') ||
-        t.includes(' PA,')
-    );
-}
-
-function isFloridaLocation(text) {
-    const t = (text || '').toUpperCase();
-    return (
-        t.includes('FLORIDA') ||
-        t.includes(', FL') ||
-        t.includes(' FL ') ||
-        t.endsWith(' FL') ||
-        t.includes(' FL,')
-    );
-}
-
-function isWestOfMississippiLocation(text) {
-    const t = (text || '').toUpperCase();
-    return WEST_OF_MISSISSIPPI_STATES.some(state => {
-        if (state.length === 2) {
-            return (
-                t.includes(', ' + state) ||
-                t.includes(' ' + state + ' ') ||
-                t.endsWith(' ' + state)
-            );
-        }
-        return t.includes(state);
-    });
-}
-
-function isMidAtlantic650Location(text) {
-    const t = (text || '').toUpperCase();
-    return MID_ATLANTIC_650_STATES.some(state => {
-        if (state.length === 2) {
-            return (
-                t.includes(', ' + state) ||
-                t.includes(' ' + state + ' ') ||
-                t.endsWith(' ' + state)
-            );
-        }
-        return t.includes(state);
-    });
-}
-
+// Wholesale portal — saved addresses. Shipping cutoffs live in js/core/shipping-rules.js.
 function getWholesaleQuoteMerchandiseTotal() {
     let total = 0;
     (quoteItems || []).forEach(function (item) {
@@ -76,69 +10,15 @@ function getWholesaleQuoteMerchandiseTotal() {
 }
 
 function wholesaleQuoteMeetsMinimum() {
-    return getWholesaleQuoteMerchandiseTotal() + 0.0001 >= WHOLESALE_MIN_ORDER;
+    const customer = window._currentCustomer || null;
+    const loc = typeof getCustomerLocationText === 'function' ? getCustomerLocationText() : '';
+    return orderMeetsMinimum(getWholesaleQuoteMerchandiseTotal(), loc, customer);
 }
 
 function alertWholesaleMinimum() {
-    const left = Math.max(0, WHOLESALE_MIN_ORDER - getWholesaleQuoteMerchandiseTotal());
-    alert(
-        'Wholesale orders must total at least $200.00.\n' +
-        'Add $' + left.toFixed(2) + ' more to submit.'
-    );
-}
-
-function evaluateFreeShipping(subtotal, locationText) {
-    const amount = Number(subtotal) || 0;
-    const loc = locationText || '';
-    let halfAt = 250;
-    let freeAt = 1500;
-    let zoneLabel = 'east of the Mississippi';
-
-    if (isPennsylvaniaLocation(loc)) {
-        halfAt = null;
-        freeAt = 200;
-        zoneLabel = 'Pennsylvania';
-    } else if (isFloridaLocation(loc)) {
-        halfAt = 250;
-        freeAt = 400;
-        zoneLabel = 'Florida';
-    } else if (isWestOfMississippiLocation(loc)) {
-        halfAt = 250;
-        freeAt = 2000;
-        zoneLabel = 'west of the Mississippi';
-    }
-
-    const free = amount >= freeAt;
-    const half = !free && halfAt != null && amount >= halfAt;
-    const remainingToFree = Math.max(0, freeAt - amount);
-    if (free) {
-        return {
-            free: true,
-            half: false,
-            threshold: freeAt,
-            remaining: 0,
-            remainingToFree: 0,
-            reason: 'Free shipping: $' + freeAt.toLocaleString() + '+ in ' + zoneLabel
-        };
-    }
-    if (half) {
-        return {
-            free: false,
-            half: true,
-            threshold: freeAt,
-            remaining: remainingToFree,
-            remainingToFree: remainingToFree,
-            reason: 'Half freight unlocked in ' + zoneLabel
-        };
-    }
-    return {
-        free: false,
-        half: false,
-        threshold: freeAt,
-        remaining: remainingToFree,
-        remainingToFree: remainingToFree,
-        reason: 'Free shipping at $' + freeAt.toFixed(2) + ' in ' + zoneLabel
-    };
+    const customer = window._currentCustomer || null;
+    const loc = typeof getCustomerLocationText === 'function' ? getCustomerLocationText() : '';
+    alert(minimumOrderMessage(getWholesaleQuoteMerchandiseTotal(), loc, customer));
 }
 
 function getCustomerLocationText() {
@@ -157,25 +37,7 @@ function updateShippingPolicyCard() {
     const el = document.getElementById('customer-shipping-policy-text');
     if (!el) return;
 
-    const loc = getCustomerLocationText();
-    if (!loc) {
-        el.innerHTML = 'Add a shipping address to see your shipping policy.';
-        return;
-    }
-
-    if (isPennsylvaniaLocation(loc)) {
-        el.innerHTML =
-            'Your location: <strong>Pennsylvania</strong>. Free shipping on orders of <strong>$200.00+</strong>.';
-    } else if (isFloridaLocation(loc)) {
-        el.innerHTML =
-            'Your location: <strong>Florida</strong>. Half freight <strong>$250–$399.99</strong>. Free shipping <strong>$400.00+</strong>.';
-    } else if (isWestOfMississippiLocation(loc)) {
-        el.innerHTML =
-            'Your region: <strong>west of the Mississippi</strong>. Half freight <strong>$250–$1,999.99</strong>. Free shipping <strong>$2,000.00+</strong>.';
-    } else {
-        el.innerHTML =
-            'Your region: <strong>east of the Mississippi</strong>. Half freight <strong>$250–$1,499.99</strong>. Free shipping <strong>$1,500.00+</strong>.';
-    }
+    el.innerHTML = shippingPolicyText(getCustomerLocationText(), window._currentCustomer || null);
 }
 
 async function openShippingAddressesModal() {
@@ -540,14 +402,9 @@ async function checkAndShowAddressConfirmation() {
     }
 }
 
-window.isPennsylvaniaLocation = isPennsylvaniaLocation;
-window.isFloridaLocation = isFloridaLocation;
-window.isWestOfMississippiLocation = isWestOfMississippiLocation;
-window.isMidAtlantic650Location = isMidAtlantic650Location;
 window.getWholesaleQuoteMerchandiseTotal = getWholesaleQuoteMerchandiseTotal;
 window.wholesaleQuoteMeetsMinimum = wholesaleQuoteMeetsMinimum;
 window.alertWholesaleMinimum = alertWholesaleMinimum;
-window.evaluateFreeShipping = evaluateFreeShipping;
 window.getCustomerLocationText = getCustomerLocationText;
 window.updateShippingPolicyCard = updateShippingPolicyCard;
 window.openShippingAddressesModal = openShippingAddressesModal;

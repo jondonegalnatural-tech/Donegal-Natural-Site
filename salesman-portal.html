@@ -589,6 +589,13 @@
             <p class="text-xs font-semibold text-[#6B4423] uppercase tracking-wide mb-1">Shipping Address</p>
             <p id="place-order-shipping" class="text-sm text-[#1E4D2B] whitespace-pre-line">—</p>
         </div>
+        <div id="place-order-target-wrap" class="mb-4">
+            <label class="block text-sm font-semibold mb-1 brand-brown" for="place-order-target">Add these items to</label>
+            <select id="place-order-target" class="form-input w-full px-3 py-2 text-sm" onchange="onPlaceOrderTargetChange()">
+                <option value="">A new order</option>
+            </select>
+            <p id="place-order-target-note" class="text-xs text-[#6B4423] mt-1">Choose an open order when the customer forgot an item. The add-on keeps that order number.</p>
+        </div>
 
         <div class="flex-1 min-h-0 w-full grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="md:col-span-2 min-h-0 flex flex-col w-full">
@@ -611,6 +618,7 @@
                     <span class="font-semibold text-[#6B4423]">Order Total</span>
                     <span id="place-order-total" class="text-lg font-bold brand-green">$0.00</span>
                 </div>
+                <p id="place-order-rule-note" class="text-xs text-[#6B4423] mb-2"></p>
                 <label class="block text-xs font-semibold mb-1 brand-brown">Notes (optional)</label>
                 <textarea id="place-order-notes" class="form-input w-full px-3 py-2 text-sm mb-3" rows="2"></textarea>
                 <label class="flex items-start gap-2 text-sm font-bold text-[#1E4D2B] mb-2">
@@ -1107,6 +1115,7 @@
     <script src="js/core/escape-html.js" defer></script>
     <script src="js/core/edge-function-headers.js" defer></script>
 <script src="js/core/format.js" defer></script>
+<script src="js/core/shipping-rules.js" defer></script>
 <script src="js/core/stores.js" defer></script>
 <script src="js/core/packaging.js" defer></script>
 <script src="js/core/invoice-pdf.js" defer></script>
