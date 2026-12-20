@@ -4,6 +4,7 @@
 let mailingListExtras = [];
 
 function isBlockedMassEmailAddress(email) {
+    if (typeof isBlockedInternalEmail === 'function') return isBlockedInternalEmail(email);
     const e = String(email || '').toLowerCase().trim();
     if (!e || e.indexOf('@') === -1) return true;
     if (e === 'jackerman@donegalnatural.com') return true;

@@ -1031,38 +1031,11 @@ function removePlaceOrderItem(index) {
 
 async function notifyMarshallProforma(order) {
     try {
-        const res = await fetch(SUPABASE_URL + '/functions/v1/send-pro-forma-email', {
-            method: 'POST',
-            headers: await getEdgeFunctionHeaders(),
-            body: JSON.stringify({
-                skipMarshall: !!(order && order.skipMarshall),
-                orderId: order.orderId || order.id,
-                customerName: order.customerName || order.customer_name || '',
-                companyName: order.companyName || order.customer_company || '',
-                customerEmail: order.customerEmail || order.customer_email || '',
-                salesmanName: order.salesmanName || order.salesman_name || '',
-                items: order.items || [],
-                notes: order.notes || '',
-                shippingCost: order.shippingCost ?? order.shipping_cost ?? 0,
-                credit: order.credit ?? 0,
-                submittedAt: order.submittedAt || order.submitted_at || new Date().toISOString(),
-                source: order.source || 'wholesale',
-                commissionRate: order.commissionRate || order.salesman_commission_percent || null,
-                customerPhone: order.customerPhone || order.customer_phone || '',
-                billingAddress: order.billingAddress || order.billing_address || '',
-                shippingAddress: order.shippingAddress || order.shipping_address || '',
-                isRevision: !!(order.isRevision || orderHasUpdateNote(order)),
-                changeLog: order.changeLog || '',
-                editedAt: order.editedAt || '',
-                previousSubtotal: order.previousSubtotal,
-                updatedSubtotal: order.updatedSubtotal,
-                subjectPrefix: (order.isRevision || orderHasUpdateNote(order)) ? 'UPDATED ' : ''
-            })
-        });
-        if (!res.ok) {
-            const text = await res.text();
-            console.error('Pro forma email failed:', res.status, text);
-        }
+        await sendProFormaRequest(buildProFormaRequest(order, {
+            source: 'wholesale',
+            includeRevision: true,
+            includeSkipMarshall: true
+        }));
     } catch (err) {
         console.error('Pro forma email error:', err);
     }

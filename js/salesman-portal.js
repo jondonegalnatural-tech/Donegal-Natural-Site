@@ -1145,38 +1145,56 @@ function newProductAlertStorageKey() {
     const email = (typeof getOperatingSalesmanEmail === 'function')
         ? getOperatingSalesmanEmail()
         : String((JSON.parse(localStorage.getItem('currentUser') || '{}').email) || '').toLowerCase().trim();
+    if (typeof newProductAlertStorageKeyForEmail === 'function') {
+        return newProductAlertStorageKeyForEmail(email);
+    }
     return email ? ('newProductAlertSeenAt_' + email) : null;
+}
+
+function salesmanSheetPricesAlreadyLoaded() {
+    const sheet = window._currentSalesmanPriceSheet;
+    if (sheet && sheet.prices && typeof sheet.prices === 'object') return sheet.prices;
+    return null;
 }
 
 async function checkNewProductAlert() {
     const key = newProductAlertStorageKey();
     if (!key || typeof supabaseClient === 'undefined') return;
 
-    const lastSeen = localStorage.getItem(key) || '2026-08-10T00:00:00.000Z';
+    const lastSeen = (typeof newProductAlertLastSeen === 'function')
+        ? newProductAlertLastSeen(key)
+        : (localStorage.getItem(key) || '2026-08-10T00:00:00.000Z');
 
     try {
-        const { data, error } = await supabaseClient
-            .from('products')
-            .select('name, category, case_size, unit_price, created_at')
-            .eq('active', true)
-            .gt('created_at', lastSeen)
-            .order('created_at', { ascending: false });
-
-        if (error) throw error;
-        if (!data || data.length === 0) return;
+        let data = [];
+        if (typeof fetchNewActiveProducts === 'function') {
+            data = await fetchNewActiveProducts(lastSeen);
+        } else {
+            const result = await supabaseClient
+                .from('products')
+                .select('name, category, case_size, unit_price, created_at')
+                .eq('active', true)
+                .gt('created_at', lastSeen)
+                .order('created_at', { ascending: false });
+            if (result.error) throw result.error;
+            data = result.data || [];
+        }
+        if (!data.length) return;
 
         const salesmanEmail = (typeof getOperatingSalesmanEmail === 'function')
             ? getOperatingSalesmanEmail()
             : '';
-        let allowed = null;
+        let allowed = salesmanSheetPricesAlreadyLoaded();
         if (salesmanEmail) {
-            const { data: sheet } = await supabaseClient
+            const { data: sheet, error: sheetError } = await supabaseClient
                 .from('salesman_price_sheets')
                 .select('prices')
                 .eq('salesman_email', salesmanEmail)
                 .maybeSingle();
-            if (sheet && sheet.prices && typeof sheet.prices === 'object') {
+            if (!sheetError && sheet && sheet.prices && typeof sheet.prices === 'object') {
                 allowed = sheet.prices;
+            } else if (sheetError) {
+                console.warn('new product alert sheet:', sheetError.message || sheetError);
             }
         }
         const visible = (data || []).filter(function (p) {
@@ -1190,13 +1208,13 @@ async function checkNewProductAlert() {
         const modal = document.getElementById('new-product-alert-modal');
         if (!list || !modal) return;
 
-        list.innerHTML = visible.map(p => {
-            const price = p.unit_price != null ? ('$' + Number(p.unit_price).toFixed(2)) : '';
-            const cs = p.case_size ? (' · ' + p.case_size) : '';
-            return '<li><strong>' + escapeHtml(p.name || '') + '</strong>' +
-                (p.category ? (' <span class="text-[#6B4423]">(' + escapeHtml(p.category) + escapeHtml(cs) + ')</span>') : '') +
-                (price ? (' — ' + escapeHtml(price)) : '') + '</li>';
-        }).join('');
+        if (typeof renderNewProductAlertList === 'function') {
+            renderNewProductAlertList(list, visible);
+        } else {
+            list.innerHTML = visible.map(function (p) {
+                return '<li><strong>' + escapeHtml(p.name || '') + '</strong></li>';
+            }).join('');
+        }
 
         modal.classList.remove('hidden');
     } catch (err) {
@@ -1206,7 +1224,8 @@ async function checkNewProductAlert() {
 
 function dismissNewProductAlert() {
     const key = newProductAlertStorageKey();
-    if (key) localStorage.setItem(key, new Date().toISOString());
+    if (typeof markNewProductAlertSeen === 'function') markNewProductAlertSeen(key);
+    else if (key) localStorage.setItem(key, new Date().toISOString());
     document.getElementById('new-product-alert-modal')?.classList.add('hidden');
 }
 
