@@ -66,7 +66,7 @@ var supabaseClient = window.supabaseClient;
         // If they just set a permanent password this session, do not re-lock the portal
         // when the profile row has not cleared yet.
         const passwordJustChanged = sessionStorage.getItem('salesmanPasswordChanged') === '1';
-        let mustChange = !!profile.must_change_password;
+        let mustChange = await resolveMustChangePassword(profile);
         if (passwordJustChanged) {
             mustChange = false;
             if (profile.must_change_password && profile.id) {
@@ -400,16 +400,10 @@ async function submitPasswordChange() {
     const p2 = document.getElementById('confirm-password')?.value || '';
     const errEl = document.getElementById('password-change-error');
 
-    if (p1.length < 8) {
+    const passwordError = newPasswordError(p1, p2);
+    if (passwordError) {
         if (errEl) {
-            errEl.textContent = 'Password must be at least 8 characters.';
-            errEl.classList.remove('hidden');
-        }
-        return;
-    }
-    if (p1 !== p2) {
-        if (errEl) {
-            errEl.textContent = 'Passwords do not match.';
+            errEl.textContent = passwordError;
             errEl.classList.remove('hidden');
         }
         return;
@@ -421,16 +415,11 @@ async function submitPasswordChange() {
         const { error: authError } = await supabaseClient.auth.updateUser({ password: p1 });
         if (authError) throw authError;
 
-        // Best-effort clear of the flag (RLS may block this — do not throw)
-        if (user.id) {
-            const { error: profileError } = await supabaseClient
-                .from('profiles')
-                .update({ must_change_password: false })
-                .eq('id', user.id);
-            if (profileError) {
-                console.warn('profiles.must_change_password update blocked:', profileError.message);
-            }
-        }
+        await markPasswordChanged({
+            id: user.id,
+            email: user.email,
+            role: user.role || 'salesman'
+        });
 
         // Clear local flag so this session continues even if the profile write lagged
         user.mustChangePassword = false;
