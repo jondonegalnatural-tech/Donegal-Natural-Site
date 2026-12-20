@@ -1192,13 +1192,6 @@ async function openPlaceOrderConfirmModal() {
 
 async function confirmAndSubmitPlaceOrder() {
     if (window._placeOrderSubmitting) return;
-    const seat = (typeof getOperatingSalesmanEmail === 'function' ? getOperatingSalesmanEmail() : '') || '';
-    const user = (typeof getCurrentUser === 'function' ? getCurrentUser() : null) || {};
-    const email = String(user.email || '').toLowerCase().trim();
-    const isBrian = seat === 'donegaldogtreats@gmail.com' || email === 'donegaldogtreats@gmail.com';
-    if (isBrian && !confirm('Did we attach payment information for this customer?\n\nYes submits the order. Cancel goes back.')) {
-        return;
-    }
     hidePlaceOrderConfirmModal();
     if (typeof submitPlaceOrder === 'function') {
         await submitPlaceOrder();
@@ -1239,11 +1232,6 @@ async function submitPlaceOrder() {
 
         const notesEl = document.getElementById("place-order-notes");
         const notes = notesEl ? notesEl.value.trim() : "";
-        const paymentOnFile = !!(document.getElementById('po-payment-on-file') && document.getElementById('po-payment-on-file').checked);
-        if (!paymentOnFile) {
-            alert('Check Yes before submitting. Call the warehouse with the full payment details. Do not type the number here.');
-            return;
-        }
 
         const customerObj = (currentPlaceOrderCustomer && typeof currentPlaceOrderCustomer === "object")
             ? currentPlaceOrderCustomer
@@ -1326,8 +1314,6 @@ async function submitPlaceOrder() {
         await notifyMarshallProforma({
             skipMarshall: !!(isJonathanActing() && document.getElementById('po-skip-marshall')?.checked),
             orderId: shortId,
-            paymentOnFile: paymentOnFile,
-            paymentLast4: '',
             customerName: payload.customer_name,
             companyName: payload.customer_company,
             customerEmail: payload.customer_email,
