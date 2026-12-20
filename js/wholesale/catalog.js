@@ -4934,7 +4934,22 @@ async function loadWholesaleCatalog() {
 function newProductAlertStorageKey() {
     const user = JSON.parse(localStorage.getItem('currentUser') || '{}');
     const email = (user.email || '').toLowerCase().trim();
+    if (typeof newProductAlertStorageKeyForEmail === 'function') {
+        return newProductAlertStorageKeyForEmail(email);
+    }
     return email ? ('newProductAlertSeenAt_' + email) : null;
+}
+
+function rememberWholesaleNewProductNames(products) {
+    const seen = {};
+    getSeenNewProductNames().forEach(function (name) { seen[name] = true; });
+    const map = {};
+    (products || []).forEach(function (product) {
+        const key = normalizeProductName(product && product.name);
+        if (!key || seen[key]) return;
+        map[key] = true;
+    });
+    window._wholesaleNewNames = map;
 }
 
 function newProductSeenNamesKey() {
@@ -5019,30 +5034,40 @@ async function checkNewProductAlert() {
     const key = newProductAlertStorageKey();
     if (!key || typeof supabaseClient === 'undefined') return;
 
-    const lastSeen = localStorage.getItem(key) || '2026-08-10T00:00:00.000Z';
+    const lastSeen = (typeof newProductAlertLastSeen === 'function')
+        ? newProductAlertLastSeen(key)
+        : (localStorage.getItem(key) || '2026-08-10T00:00:00.000Z');
 
     try {
-        const { data, error } = await supabaseClient
-            .from('products')
-            .select('name, category, case_size, unit_price, created_at')
-            .eq('active', true)
-            .gt('created_at', lastSeen)
-            .order('created_at', { ascending: false });
-
-        if (error) throw error;
-        if (!data || data.length === 0) return;
+        let data = [];
+        if (typeof fetchNewActiveProducts === 'function') {
+            data = await fetchNewActiveProducts(lastSeen);
+        } else {
+            const result = await supabaseClient
+                .from('products')
+                .select('name, category, case_size, unit_price, created_at')
+                .eq('active', true)
+                .gt('created_at', lastSeen)
+                .order('created_at', { ascending: false });
+            if (result.error) throw result.error;
+            data = result.data || [];
+        }
+        rememberWholesaleNewProductNames(data);
+        if (typeof renderCategoryFilters === 'function') renderCategoryFilters();
+        if (typeof renderPortalProducts === 'function') renderPortalProducts();
+        if (!data.length) return;
 
         const list = document.getElementById('new-product-alert-list');
         const modal = document.getElementById('new-product-alert-modal');
         if (!list || !modal) return;
 
-        list.innerHTML = data.map(p => {
-            const price = p.unit_price != null ? ('$' + Number(p.unit_price).toFixed(2)) : '';
-            const cs = p.case_size ? (' · ' + p.case_size) : '';
-            return '<li><strong>' + escapeHtml(p.name || '') + '</strong>' +
-                (p.category ? (' <span class="text-[#6B4423]">(' + escapeHtml(p.category) + escapeHtml(cs) + ')</span>') : '') +
-                (price ? (' — ' + escapeHtml(price)) : '') + '</li>';
-        }).join('');
+        if (typeof renderNewProductAlertList === 'function') {
+            renderNewProductAlertList(list, data);
+        } else {
+            list.innerHTML = data.map(function (p) {
+                return '<li><strong>' + escapeHtml(p.name || '') + '</strong></li>';
+            }).join('');
+        }
 
         document.querySelectorAll('.fixed.inset-0').forEach(function (el) {
             if (el.id !== 'new-product-alert-modal') {
@@ -5062,7 +5087,8 @@ async function checkNewProductAlert() {
 
 function dismissNewProductAlert() {
     const key = newProductAlertStorageKey();
-    if (key) localStorage.setItem(key, new Date().toISOString());
+    if (typeof markNewProductAlertSeen === 'function') markNewProductAlertSeen(key);
+    else if (key) localStorage.setItem(key, new Date().toISOString());
     const modal = document.getElementById('new-product-alert-modal');
     if (modal) {
         modal.classList.add('hidden');
