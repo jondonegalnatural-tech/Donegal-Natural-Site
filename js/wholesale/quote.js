@@ -648,28 +648,9 @@ function hideQuoteSidebar() {
 
 async function notifyMarshallProforma(order) {
     try {
-        const res = await fetch(SUPABASE_URL + '/functions/v1/send-pro-forma-email', {
-            method: 'POST',
-            headers: await getEdgeFunctionHeaders(),
-            body: JSON.stringify({
-                orderId: order.orderId || order.id,
-                customerName: order.customerName || order.customer_name || '',
-                companyName: order.companyName || order.customer_company || '',
-                customerEmail: order.customerEmail || order.customer_email || '',
-                salesmanName: order.salesmanName || order.salesman_name || '',
-                items: order.items || [],
-                notes: order.notes || '',
-                shippingCost: order.shippingCost ?? order.shipping_cost ?? 0,
-                credit: order.credit ?? 0,
-                submittedAt: order.submittedAt || order.submitted_at || new Date().toISOString(),
-                source: order.source || 'wholesale',
-                commissionRate: order.commissionRate || order.salesman_commission_percent || null
-            })
-        });
-        if (!res.ok) {
-            const text = await res.text();
-            console.error('Pro forma email failed:', res.status, text);
-        }
+        await sendProFormaRequest(buildProFormaRequest(order, {
+            source: 'wholesale'
+        }));
     } catch (err) {
         console.error('Pro forma email error:', err);
     }

@@ -1646,34 +1646,12 @@ async function exportOpenSalesmanPriceSheetPdf() {
     const brown = [107, 68, 35];
 
     function drawPageChrome() {
-        doc.setFillColor(green[0], green[1], green[2]);
-        doc.rect(0, 0, pageWidth, 78, 'F');
-        const left = 28;
-        doc.setTextColor(gold[0], gold[1], gold[2]);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(16);
-        doc.text('Donegal Natural Dog Treats', left, 32);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.text('258 W Front St  ·  Marietta, PA 17547  ·  (800) 223-0017', left, 48);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        doc.text(String(title).toUpperCase(), pageWidth - 28, 32, { align: 'right' });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.text('As of ' + stamp, pageWidth - 28, 48, { align: 'right' });
-        doc.setFillColor(gold[0], gold[1], gold[2]);
-        doc.rect(0, 78, pageWidth, 6, 'F');
-        doc.setFillColor(green[0], green[1], green[2]);
-        doc.rect(0, pageHeight - 32, pageWidth, 32, 'F');
-        doc.setTextColor(gold[0], gold[1], gold[2]);
-        doc.setFontSize(8);
-        doc.text(
-            'Donegal Natural Dog Treats  ·  ' + title + '  ·  Page ' + doc.internal.getCurrentPageInfo().pageNumber,
-            pageWidth / 2,
-            pageHeight - 14,
-            { align: 'center' }
-        );
+        drawPriceSheetPageChrome(doc, {
+            rightTitle: String(title).toUpperCase(),
+            rightSubtitle: 'As of ' + stamp,
+            rightTitleSize: 12,
+            footerLabel: 'Donegal Natural Dog Treats  ·  ' + title
+        });
     }
 
     drawPageChrome();
