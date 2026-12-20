@@ -1,0 +1,7 @@
+html.dn-native-app #pwa-install-banner {
+    display: none !important;
+}
+
+html.dn-native-app body {
+    padding-bottom: env(safe-area-inset-bottom);
+}

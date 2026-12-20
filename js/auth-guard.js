@@ -19,6 +19,12 @@ async function runAuthGuard(allowedRoles) {
       window.location.replace('login-portal.html');
       return;
     }
+    if (window.DonegalNativeApp?.isNativeApp() && !window.DonegalNativeApp.isAllowedRole(profile.role)) {
+      localStorage.removeItem('currentUser');
+      try { await supabase.auth.signOut(); } catch (_) {}
+      window.location.replace('login-portal.html');
+      return;
+    }
     document.documentElement.style.visibility = 'visible';
   } catch (e) {
     localStorage.removeItem('currentUser');
