@@ -1,5 +1,9 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Local iOS builds only
+
+Do not run `eas build` or trigger any Expo cloud build. Jonathan builds iOS locally on his Mac with `eas build --platform ios --profile production --local` to stay on Expo's free plan. Keep making code changes, run local lint and typecheck, commit and push to GitHub, and tell him when the branch is ready to pull and build locally.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
@@ -31,13 +35,13 @@ Run lint and typecheck before declaring any task done.
 
 ## Building with EAS
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
+Do not start an EAS cloud build. Jonathan runs the production iOS build himself on his Mac: `eas build --platform ios --profile production --local`. Agents should not run that build. After code changes, run lint and typecheck, commit, push, and say when the branch is ready for him to pull and build locally.
 Docs: https://docs.expo.dev/eas/index.md
 
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx @expo/agent-cli run:ios|android` locally, or `eas build --profile development`.
+- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build. Do not start that build in Expo's cloud. Leave the iOS build for Jonathan to run locally.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
 <!-- BEGIN EXPO AGENT CLI MANAGED BLOCK -->
@@ -90,3 +94,7 @@ If an Expo tool, skill, or doc leaves you guessing, forces a workaround, or give
 Never include secrets or personal data. Show the user the message and get their consent before sending. If they decline, do not ask again this session.
 
 <!-- END EXPO AGENT CLI MANAGED BLOCK -->
+
+## Local builds
+
+Do not run `eas build` or trigger any Expo cloud build, including commands suggested above that would start one. Jonathan builds iOS locally on his Mac with `eas build --platform ios --profile production --local`. After code changes, run lint and `npx tsc --noEmit`, commit and push, and tell him when the branch is ready to pull and build locally.
