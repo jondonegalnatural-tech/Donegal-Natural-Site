@@ -507,6 +507,7 @@
     <div id="wholesale-inquiry-form-wrap">
       <h2 id="wholesale-inquiry-title" style="font-size:1.5rem; margin-bottom:.35rem; color:var(--green);">Wholesale Inquiry</h2>
       <p style="font-size:.9rem; color:var(--muted); margin-bottom:1.5rem;">Tell us about your business and we’ll get back to you with pricing.</p>
+      <p id="wholesale-inquiry-holiday-notice" hidden style="font-size:.9rem; color:var(--brown); background:#f8f4eb; border:1.5px solid #6B4423; border-radius:.75rem; padding:.85rem 1rem; margin:-.5rem 0 1.25rem; line-height:1.5;"></p>
 
       <form id="wholesale-inquiry-form" style="display:flex; flex-direction:column; gap:1rem;">
         <div>
@@ -638,9 +639,10 @@
         <div id="wholesale-inquiry-thanks" style="display:none; text-align:center; padding:1.5rem 0;">
       <div style="font-size:2.5rem; margin-bottom:1rem;">✓</div>
       <h3 style="font-size:1.3rem; color:var(--green); margin-bottom:.75rem;">Thank you for your inquiry</h3>
-      <p style="font-size:.95rem; color:var(--muted); margin-bottom:1rem; line-height:1.65; text-align:left;">
+      <p id="wholesale-inquiry-thanks-review" style="font-size:.95rem; color:var(--muted); margin-bottom:1rem; line-height:1.65; text-align:left;">
         We’ve received your wholesale application and will review it shortly.
       </p>
+      <p id="wholesale-inquiry-thanks-holiday" hidden style="font-size:.95rem; color:var(--brown); background:#f8f4eb; border:1.5px solid #6B4423; border-radius:.75rem; padding:.85rem 1rem; margin-bottom:1rem; line-height:1.5; text-align:left;"></p>
       <p style="font-size:.95rem; color:var(--muted); margin-bottom:1.5rem; line-height:1.65; text-align:left;">
         Once approved, you’ll receive an email at the address you provided with temporary login credentials for the wholesale portal.
       </p>
@@ -655,6 +657,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/main.js"></script>
+<script src="js/core/inquiry-holiday-notice.js"></script>
 <script>
 // ─── Supabase client (public page) ───
 const SUPABASE_URL = 'https://kyzfdlzqlckrpdkavxei.supabase.co';
@@ -671,8 +674,35 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
   const otherWrap = document.getElementById('wi-other-wrap');
   const submitBtn = form?.querySelector('button[type="submit"]');
 
+  const holidayNotice = document.getElementById('wholesale-inquiry-holiday-notice');
+  const thanksReview = document.getElementById('wholesale-inquiry-thanks-review');
+  const thanksHoliday = document.getElementById('wholesale-inquiry-thanks-holiday');
+  const defaultThanksReview = 'We’ve received your wholesale application and will review it shortly.';
+
+  function currentHolidayNotice() {
+    return (typeof inquiryHolidayNotice === 'function') ? inquiryHolidayNotice() : '';
+  }
+
+  function applyHolidayNotice() {
+    const message = currentHolidayNotice();
+    if (holidayNotice) {
+      holidayNotice.textContent = message;
+      holidayNotice.hidden = !message;
+    }
+    if (thanksReview) {
+      thanksReview.textContent = message
+        ? 'We’ve received your wholesale application.'
+        : defaultThanksReview;
+    }
+    if (thanksHoliday) {
+      thanksHoliday.textContent = message;
+      thanksHoliday.hidden = !message;
+    }
+  }
+
   function openModal() {
     if (!modal) return;
+    applyHolidayNotice();
     formWrap.style.display = 'block';
     thanks.style.display = 'none';
     form.reset();
@@ -826,6 +856,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
       if (error) throw error;
 
+      applyHolidayNotice();
       formWrap.style.display = 'none';
       thanks.style.display = 'block';
       if (document.activeElement && document.activeElement.blur) {
