@@ -12,6 +12,8 @@ Disallow: /wholesale-portal
 Disallow: /wholesale-portal.html
 Disallow: /shop
 Disallow: /shop.html
+Disallow: /shelf-talkers
+Disallow: /shelf-talkers/
 Disallow: /js/
 Disallow: /api/
 
